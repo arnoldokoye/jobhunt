@@ -173,6 +173,12 @@ def main(argv=None):
                 result = app.import_resume(args.path, confirm_token=args.confirm_token)
                 if result["status"] == "preview" and sys.stdin.isatty():
                     print(result["preview"], file=sys.stderr)
+                    counts = result["counts"]
+                    print(
+                        f"{counts['sections']} sections, {counts['entries']} entries, "
+                        f"{counts['bullets']} bullets, {counts['unsorted_lines']} unsorted lines",
+                        file=sys.stderr,
+                    )
                     for warning in result["warnings"]:
                         print(warning, file=sys.stderr)
                     action = "Replace the existing local resume.md" if result["replaces_existing"] else (

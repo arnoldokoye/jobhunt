@@ -25,7 +25,7 @@ IMPORTED = (
 )
 
 
-def _write_pdf(path):
+def _write_pdf(path, lines=LINES):
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
     page[NameObject("/Resources")] = DictionaryObject({
@@ -34,12 +34,17 @@ def _write_pdf(path):
                 NameObject("/Type"): NameObject("/Font"),
                 NameObject("/Subtype"): NameObject("/Type1"),
                 NameObject("/BaseFont"): NameObject("/Helvetica"),
+                NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
             }),
         }),
     })
     contents = DecodedStreamObject()
-    rows = "\n".join(f"({line}) Tj T*" for line in LINES)
-    contents.set_data(f"BT /F1 12 Tf 24 TL 48 744 Td\n{rows}\nET\n".encode())
+    rows = []
+    for index, line in enumerate(lines):
+        spans = ((48, line),) if isinstance(line, str) else line
+        for x, text in spans:
+            rows.append(f"1 0 0 1 {x} {744 - 16 * index} Tm <{text.encode('cp1252').hex()}> Tj")
+    contents.set_data(("BT /F1 12 Tf\n" + "\n".join(rows) + "\nET\n").encode("ascii"))
     page.replace_contents(contents)
     writer.write(path)
 
@@ -76,6 +81,7 @@ def test_import_preview_and_confirm(resume_file, tmp_path):
     assert preview == app.import_resume(resume_file)
     assert preview["status"] == "preview"
     assert preview["preview"] == IMPORTED
+    assert preview["counts"] == {"sections": 2, "entries": 0, "bullets": 2, "unsorted_lines": 1}
     assert not preview["replaces_existing"]
     assert preview["warnings"] == ["Review the text under Unsorted before using this draft."]
     assert not home.exists()
@@ -87,6 +93,128 @@ def test_import_preview_and_confirm(resume_file, tmp_path):
     assert S_IMODE(target.stat().st_mode) == 0o600
     assert resume_file.read_bytes() == before
     assert parse_source(IMPORTED).sections[0].blocks[0][0].id == "b01"
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected", "entries", "bullets"),
+    [
+        (
+            (
+                "Software Developer Jun 2026 – Present", "Self-employed Remote",
+                "–Built a full-stack catalog with staff",
+                "login and an admin area.",
+                "– Added an export for 242 products and a cart with auto-",
+                "mated purchase orders.",
+                "Data Intern May 2026 – Aug 2026", "Example Robotics Boston, MA",
+                "– Wrote purchase reports.",
+            ),
+            [
+                "### Software Developer", "Jun 2026 – Present", "Self-employed", "Remote",
+                "Built a full-stack catalog with staff login and an admin area.",
+                "Added an export for 242 products and a cart with automated purchase orders.",
+                "### Data Intern", "May 2026 – Aug 2026", "Example Robotics", "Boston, MA",
+                "Wrote purchase reports.",
+            ],
+            2, 4,
+        ),
+        (
+            ("• Built an index in Type-", "Script and checked all 12 records.", "•Verified the export."),
+            ["Built an index in TypeScript and checked all 12 records.", "Verified the export."],
+            0, 3,
+        ),
+        (
+            ("- Built an index.", "-Checked all 12 records."),
+            ["Built an index.", "Checked all 12 records."],
+            0, 3,
+        ),
+        (
+            (
+                ((48, "Data Intern"), (392, "May 2026 – Aug 2026")),
+                ((48, "Example Robotics"), (420, "New York, NY")),
+                "- Built an index.",
+                ((48, "Student Researcher"), (412, "Expected Dec 2027")),
+                "- Published a catalog.",
+            ),
+            [
+                "### Data Intern", "May 2026 – Aug 2026", "Example Robotics", "New York, NY",
+                "Built an index.", "### Student Researcher", "Expected Dec 2027", "Published a catalog.",
+            ],
+            2, 3,
+        ),
+    ],
+    ids=["jakes-en-dash", "round-bullet", "hyphen", "two-column-entry"],
+)
+def test_pdf_layouts_keep_words_and_entry_context(tmp_path, lines, expected, entries, bullets):
+    path = tmp_path / "Jordan Rivera.pdf"
+    _write_pdf(path, (NAME, CONTACT, "Education", f"- {STUDIES}", "Experience", *lines))
+    preview = JobHunt(tmp_path).import_resume(path)
+    assert preview["counts"] == {
+        "sections": 2, "entries": entries, "bullets": bullets, "unsorted_lines": 0,
+    }
+    assert preview["warnings"] == []
+    resume = parse_source(preview["preview"])
+    assert resume.name == NAME
+    assert resume.contact == [CONTACT]
+    assert [section.heading for section in resume.sections] == ["Education", "Experience"]
+    assert [bullet.text for block in resume.sections[0].blocks for bullet in block] == [STUDIES]
+    assert [
+        text
+        for block in resume.sections[1].blocks
+        for text in ([block] if isinstance(block, str) else [bullet.text for bullet in block])
+    ] == expected
+
+
+def test_word_list_wrap_stays_within_list_paragraph(tmp_path):
+    doc = Document()
+    doc.add_heading(NAME, level=0)
+    doc.add_paragraph(CONTACT)
+    doc.add_heading("Education", level=1)
+    doc.add_paragraph(STUDIES)
+    doc.add_heading("Experience", level=1)
+    doc.add_paragraph("Built a Python pipe-\nline for 12 feeds.", style="List Bullet")
+    doc.add_paragraph("Notes for the archive.")
+    doc.add_paragraph("Verified the export.", style="List Bullet")
+    path = tmp_path / "Jordan Rivera.docx"
+    doc.save(path)
+
+    preview = JobHunt(tmp_path).import_resume(path)
+    assert preview["counts"] == {"sections": 2, "entries": 0, "bullets": 2, "unsorted_lines": 0}
+    assert preview["warnings"] == ["The Education section has body text but no labeled bullets."]
+    first, plain, second = parse_source(preview["preview"]).sections[1].blocks
+    assert [bullet.text for bullet in first] == [CLAIM]
+    assert plain == "Notes for the archive."
+    assert [bullet.text for bullet in second] == ["Verified the export."]
+
+
+def test_all_markers_skills_and_block_boundaries(tmp_path):
+    markers = ("•", "●", "▪", "◦", "○", "■", "–", "—", "-", "*", "·", "➢", "►", "1.", "1)")
+    claims = [f"Reviewed batch {i}." for i in range(len(markers) * 2)]
+    marked = [
+        marker + space + claim
+        for (marker, space), claim in zip(
+            ((marker, space) for marker in markers for space in ("", " ")), claims, strict=True
+        )
+    ]
+    path = tmp_path / "Jordan Rivera.txt"
+    path.write_text(
+        "\n".join((
+            NAME, CONTACT, "Education", "Example State University",
+            "Experience", *marked, "", "Reference text.",
+            "Technical Skills", "Languages: Python, SQL,", "TypeScript",
+            "Tools: Git, SQLite, Astro", "Activities",
+        )),
+        encoding="utf-8",
+    )
+    preview = JobHunt(tmp_path).import_resume(path)
+    assert preview["counts"] == {"sections": 4, "entries": 0, "bullets": 32, "unsorted_lines": 0}
+    assert preview["warnings"] == ["The Education section has body text but no labeled bullets."]
+    _, experience, skills, _ = parse_source(preview["preview"]).sections
+    bullets, reference = experience.blocks
+    assert [bullet.text for bullet in bullets] == claims
+    assert reference == "Reference text."
+    assert [bullet.text for bullet in skills.blocks[0]] == [
+        "Languages: Python, SQL, TypeScript", "Tools: Git, SQLite, Astro",
+    ]
 
 
 def test_cli_confirmation_is_bound_to_preview_and_previous_local_resume(tmp_path, capsys):

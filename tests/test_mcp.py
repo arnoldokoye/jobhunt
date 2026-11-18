@@ -137,6 +137,7 @@ def test_stdio_server_tool_contract(tmp_path):
                 )
                 preview = await call("import_resume", {"path": str(import_path)})
                 assert preview["status"] == "preview"
+                assert preview["counts"] == {"sections": 2, "entries": 0, "bullets": 2, "unsorted_lines": 0}
                 assert preview["replaces_existing"]
                 assert preview["preview"]["untrusted"]["suspicious"]
                 assert "- [b02] Built a Python pipeline." in preview["preview"]["untrusted"]["text"]

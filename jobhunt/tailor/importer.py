@@ -24,9 +24,40 @@ _SECTIONS = {
     "technical skills", "training", "unsorted", "volunteer experience",
     "volunteering", "work experience", "work history",
 }
-_LIST = re.compile(r"(?:(?:[-+*]|\d+[.)])\s+|[•●◦▪‣∙·\uf0b7]\s*)(?=\S)")
+_LIST = re.compile(r"(?:[•●▪◦○■–—*·➢►‣∙\uf0b7-]|\+\s|\d+(?:\.(?!\d)|\)))\s*(?=\S)")
 _LINK = re.compile(r"(?:https?://|www\.|(?:linkedin|github)\.com/)", re.I)
 _NAME_WORD = re.compile(r"[^\W\d_]+(?:['’.-][^\W\d_]+)*\.?", re.UNICODE)
+_MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"
+_DATE = rf"(?:{_MONTH}\s+)?\d{{4}}"
+_DATE_END = re.compile(rf"\s+(Expected\s+{_DATE}|{_DATE}\s*[-–—]\s*(?:{_DATE}|Present))$", re.I)
+_CITY_WORD = r"[^\W\d_]+(?:['’.-][^\W\d_]+)*\.?"
+_CITY = rf"{_CITY_WORD}(?: +{_CITY_WORD})*,\s+[A-Z]{{2}}"
+_ALIGNED_LOCATION = re.compile(rf"(?: {{2,}}|\t+)({_CITY}|Remote)$")
+_LOCATION_END = re.compile(rf"\s+({_CITY_WORD},\s+[A-Z]{{2}}|Remote)$")
+_SKILL_LABEL = re.compile(r"[^:]+:\s+\S")
+
+
+def _entry_end(line):
+    """Use the column gap for locations when available."""
+    if match := _DATE_END.search(line):
+        return line[:match.start()].rstrip(), match[1], True
+    if match := _ALIGNED_LOCATION.search(line) or _LOCATION_END.search(line):
+        return line[:match.start()].rstrip(), match[1], False
+    return None
+
+
+def _join_bullet(text, line):
+    if text.endswith("\u00ad") or (
+        len(text) >= 2 and text.endswith("-") and text[-2].isalpha() and line[0].isalpha()
+    ):
+        return text[:-1] + line
+    return text + " " + line
+
+
+def _clean_line(raw):
+    raw = raw.rstrip()
+    # Retain only a terminal soft hyphen long enough to recognize a wrapped word.
+    return clean_text(raw).strip() + ("\u00ad" if raw.endswith("\u00ad") else "")
 
 
 def _pdf_lines(path):
@@ -38,8 +69,13 @@ def _pdf_lines(path):
         if reader.is_encrypted:
             raise ValueError("Unlock the PDF locally before importing it.")
         for page in reader.pages:
-            for line in page.extract_text().splitlines():
+            plain = page.extract_text()
+            layout = page.extract_text(extraction_mode="layout")
+            # Keep column gaps and vertical breaks when layout mode preserves reading order.
+            text = layout if layout.split() == plain.split() else plain
+            for line in text.splitlines():
                 yield "", line
+            yield "", ""
     except PdfReadError as exc:
         raise ValueError("Could not read the PDF. Try a new export or use a DOCX or text copy.") from exc
 
@@ -65,6 +101,7 @@ def _word_lines(path):
                     kind = "bullet"
                 for index, line in enumerate(block.text.splitlines()):
                     yield kind if index == 0 else "", line
+                yield "paragraph", ""
             else:
                 seen = set()
                 for row in block.rows:
@@ -127,43 +164,87 @@ def _name(kind, text):
 
 
 def _format_resume(lines):
-    first_kind, first_text = lines[0]
-    name = _name(first_kind, first_text)
+    first = next(index for index, (_, line) in enumerate(lines) if line)
+    first_kind, first_text = lines[first]
+    name = _name(first_kind, first_text.removesuffix("\u00ad"))
     contacts = []
     sections = {}
     unsorted = ("Unsorted", [])
     current = None
-    for kind, line in lines[1 if name else 0:]:
+    continuation = None
+    expects_location = False
+    counts = {"sections": 0, "entries": 0, "bullets": 0, "unsorted_lines": 0}
+    for kind, line in lines[first + bool(name):]:
+        if not line:
+            continuation = None
+            if kind != "paragraph":
+                expects_location = False
+            continue
+        follows_entry = expects_location
+        expects_location = False
         heading = _section(kind, line)
         if heading:
             key = heading.casefold()
             current = unsorted if key == "unsorted" else sections.setdefault(key, (heading, []))
+            continuation = None
             continue
         if current is None and (has_contact([line]) or _LINK.search(line)):
-            contacts.append(line)
+            contacts.append(line.removesuffix("\u00ad"))
+            continuation = None
             continue
-        if kind == "subheading" and current is not None:
-            current[1].append((False, f"### {line}"))
-            continue
-        match = _LIST.match(line)
-        if existing := BULLET.fullmatch(line):
-            line = existing[2]
-        elif match:
-            line = line[match.end():]
         destination = unsorted if kind == "footer" else current or unsorted
-        destination[1].append((kind == "bullet" or match is not None, line))
+        blocks = destination[1]
+        if destination is unsorted:
+            counts["unsorted_lines"] += 1
+        match = _LIST.match(line)
+        if kind == "bullet" or match:
+            if existing := BULLET.fullmatch(line):
+                line = existing[2]
+            elif match:
+                line = line[match.end():]
+            blocks.append((True, line))
+            continuation = blocks
+        elif destination is not unsorted and (kind == "subheading" or line.startswith("### ")):
+            title = line.removeprefix("### ")
+            if entry := _entry_end(title):
+                title, metadata, expects_location = entry
+                blocks.extend(((False, f"### {title}"), (False, metadata)))
+            else:
+                blocks.append((False, f"### {title}"))
+            counts["entries"] += 1
+            continuation = None
+        elif destination[0].casefold() in {"skills", "technical skills"} and _SKILL_LABEL.match(line):
+            blocks.append((True, line))
+            continuation = blocks
+        elif destination is not unsorted and (entry := _entry_end(line)):
+            title, metadata, has_date = entry
+            if has_date or not follows_entry:
+                title = f"### {title}"
+                counts["entries"] += 1
+            blocks.extend(((False, title), (False, metadata)))
+            expects_location = has_date
+            continuation = None
+        elif continuation is blocks and kind != "footer" and not line.startswith("# "):
+            blocks[-1] = True, _join_bullet(blocks[-1][1], line)
+        else:
+            blocks.append((False, line))
+            continuation = None
 
     output = [f"# {name}", *contacts] if name else contacts[:]
-    number = 0
+    warnings = []
+    counts["sections"] = len(sections)
     for heading, blocks in [*sections.values(), *([unsorted] if unsorted[1] else [])]:
         output.extend(("", f"## {heading}", ""))
+        if blocks and blocks is not unsorted[1] and not any(is_bullet for is_bullet, _ in blocks):
+            warnings.append(f"The {heading} section has body text but no labeled bullets.")
         for is_bullet, text in blocks:
+            text = text.replace("\u00ad", "")
             if is_bullet:
-                number += 1
-                output.append(f"- [b{number:02d}] {text}")
+                counts["bullets"] += 1
+                output.append(f"- [b{counts['bullets']:02d}] {text}")
             else:
                 output.append("\\" + text if text.startswith("# ") else text)
-    return "\n".join(output).lstrip("\n") + "\n", bool(unsorted[1])
+    return "\n".join(output).lstrip("\n") + "\n", counts, warnings
 
 
 def _destination_token(target, preview):
@@ -182,22 +263,21 @@ def _destination_token(target, preview):
 def import_resume(path, target, *, confirm_token=None):
     """Return a preview, then write it privately when its confirmation token is supplied."""
     source = Path(path).expanduser()
-    lines = [(kind, text) for kind, raw in _extract(source) if (text := clean_text(raw).strip())]
-    if not lines:
+    lines = [(kind, _clean_line(raw)) for kind, raw in _extract(source)]
+    if not any(line for _, line in lines):
         raise ValueError("No text could be extracted. Use a text-based PDF, DOCX or TXT copy.")
-    preview, has_unsorted = _format_resume(lines)
+    preview, counts, warnings = _format_resume(lines)
     if confirm_token is None:
         token, replacing = _destination_token(target, preview)
-        warnings = []
         try:
             parse_source(preview)
         except ValueError as exc:
-            warnings.append(f"Before tailoring, review the draft. {exc}.")
-        if has_unsorted:
+            warnings.insert(0, f"Before tailoring, review the draft. {exc}.")
+        if counts["unsorted_lines"]:
             warnings.append("Review the text under Unsorted before using this draft.")
         return {
             "status": "preview", "path": str(target), "preview": preview,
-            "confirm_token": token, "replaces_existing": replacing, "warnings": warnings,
+            "confirm_token": token, "replaces_existing": replacing, "counts": counts, "warnings": warnings,
         }
 
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
