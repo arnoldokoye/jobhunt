@@ -16,6 +16,7 @@ from jobhunt.store import CONTACT_KINDS, DEFAULT_QUEUE_LIMIT, OUTREACH_KINDS, ST
 def build_parser():
     parser = argparse.ArgumentParser(description="Local job application copilot. Never submits.")
     parser.add_argument("--home", type=Path, default=Path("~/.jobhunt"))
+    parser.add_argument("--resume", help="Override the profile resume PDF path")
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init", help="Create the profile and local database")
     init.add_argument("--non-interactive", action="store_true")
@@ -26,6 +27,7 @@ def build_parser():
     init.add_argument("--degree-in-progress")
     init.add_argument("--graduation-date", help="Expected graduation (YYYY-MM or YYYY-MM-DD)")
     commands.add_parser("doctor", help="Check local setup and show client verification steps")
+    commands.add_parser("setup-browser", help="Download Chromium for jobhunt fill and show progress")
     find = commands.add_parser("find", help="Fetch public ATS postings")
     find.add_argument("--search", default="", help="Filter postings by title")
     find.add_argument("--boards", type=Path, help="Use a custom public-board YAML file")
@@ -132,13 +134,17 @@ def _progress(done, total, refresh):
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
-    app = JobHunt(args.home)
+    app = JobHunt(args.home, args.resume)
     try:
         match args.command:
             case "init":
                 result = app.init(_init_setup(args, app.profile_path.exists()))
             case "doctor":
                 result = app.doctor()
+            case "setup-browser":
+                from jobhunt.browser_setup import setup_browser
+
+                result = setup_browser()
             case "find":
                 result = app.find_jobs(
                     args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,

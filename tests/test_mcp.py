@@ -49,6 +49,7 @@ def test_stdio_server_tool_contract(tmp_path):
                     "log_applied", "log_outcome", "get_stats", "get_profile_facts",
                     "check_destination", "get_resume_path", "fill_form",
                     "tailor_resume", "list_contacts", "log_outreach", "outreach_due",
+                    "setup_profile", "doctor", "setup_browser",
                 }
                 prohibited = re.compile(
                     r"submit|send|sign[\s_-]*in|log[\s_-]*in|create[\s_-]+account",

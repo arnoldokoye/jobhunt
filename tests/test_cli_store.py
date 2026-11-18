@@ -189,7 +189,7 @@ def test_init_noninteractive_and_doctor(tmp_path, capsys):
     assert report["database"]["ok"]
     assert report["profile"]["missing"] == ["identity.name"]
     assert not report["resume_pdf"]["ok"]
-    assert "Claude in Chrome" in report["browser"]
+    assert isinstance(report["browser"]["ok"], bool)
     for engine in ("claude", "codex"):
         assert report["mcp"][engine]["registration_hint"] == f"{engine} mcp add jobhunt -- jobhunt mcp"
 

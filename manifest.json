@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.4",
+  "name": "jobhunt",
+  "display_name": "Jobhunt",
+  "version": "0.1.0",
+  "description": "Find jobs, tailor your résumé, and fill one application for your review. Jobhunt never submits.",
+  "author": {"name": "jobhunt dev"},
+  "license": "MIT",
+  "server": {
+    "type": "uv",
+    "entry_point": "jobhunt/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run", "--directory", "${__dirname}", "jobhunt/__main__.py",
+        "--home=${user_config.jobhunt_home}", "--resume=${user_config.resume_file}", "mcp"
+      ]
+    }
+  },
+  "tools_generated": true,
+  "user_config": {
+    "jobhunt_home": {
+      "type": "directory",
+      "title": "Jobhunt home folder",
+      "description": "Where Jobhunt keeps your profile, job list and drafts. The default is ~/jobhunt.",
+      "default": "~/jobhunt",
+      "required": false
+    },
+    "resume_file": {
+      "type": "file",
+      "title": "Résumé PDF",
+      "description": "Choose the local PDF to use on verified applications, or leave blank to set it up later.",
+      "default": "",
+      "required": false
+    }
+  }
+}

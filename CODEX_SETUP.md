@@ -1,0 +1,49 @@
+# Add jobhunt to Codex
+
+Use the Codex workspace in the desktop app, or the Codex CLI on the same computer. You only need to register jobhunt once.
+
+## 1. Install jobhunt
+
+Unzip the jobhunt source archive you received. Open the folder containing `AGENTS.md` and `pyproject.toml`. On Mac, open Terminal, type `cd ` with a space, drag that folder into Terminal, and press Enter. On Windows, open the folder in File Explorer, type `powershell` in the address bar, and press Enter.
+
+Install uv once using the command for your computer. Reopen your terminal in the same folder after installation. uv can download Python and install jobhunt's dependencies for you. [Official uv installer instructions](https://docs.astral.sh/uv/getting-started/installation/)
+
+**Mac Terminal**
+
+```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+**Windows PowerShell**
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Run these commands from the folder you unzipped.
+
+| Mac Terminal | Windows PowerShell |
+| --- | --- |
+| `uv tool install .` | `uv tool install .` |
+| `jobhunt_bin="$(uv tool dir --bin)/jobhunt"` | `$jobhunt_bin = Join-Path (uv tool dir --bin) jobhunt.exe` |
+| `printf '"%s" --home ~/jobhunt mcp\n' "$jobhunt_bin"` | `'"{0}" --home ~/jobhunt mcp' -f $jobhunt_bin` |
+
+## 2. Register in the app or CLI
+
+**Desktop app.** Open **Settings → MCP servers → Add server**. Name it `jobhunt`, choose **STDIO**, and paste the command printed above. If your app shows separate fields, put the executable path (without quotes) in **Command** and enter `--home`, `~/jobhunt`, and `mcp` as the three arguments. Save and select **Restart**. Then open the unzipped folder as a local Codex project and start a new chat. [Official app MCP steps](https://learn.chatgpt.com/docs/extend/mcp?surface=app#configure-in-the-chatgpt-desktop-app)
+
+**CLI.** If you prefer the terminal, install the CLI and sign in yourself. In the same terminal where you set `jobhunt_bin`, run the commands below. Skip `mcp add` if you registered in the app. [Official CLI install instructions](https://learn.chatgpt.com/docs/cli)
+
+| Mac Terminal | Windows PowerShell |
+| --- | --- |
+| `codex mcp add jobhunt -- "$jobhunt_bin" --home '~/jobhunt' mcp` | `codex mcp add jobhunt -- $jobhunt_bin --home '~/jobhunt' mcp` |
+| `codex mcp get jobhunt` | `codex mcp get jobhunt` |
+| `codex` | `codex` |
+
+## 3. Check your setup
+
+Starting the chat in the unzipped folder loads `AGENTS.md` and its links to the jobhunt skills. Type `/mcp` to check that jobhunt is connected. [How Codex reads AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+
+> Call jobhunt doctor and show me the result
+
+Doctor tells you what to set up next. Continue with [the tester walkthrough](TESTERS.md).

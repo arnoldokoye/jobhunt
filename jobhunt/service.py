@@ -5,6 +5,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import tempfile
 from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
@@ -24,8 +25,9 @@ _BOARD_OUTCOMES = ("complete", "filtered", "partial", "failed", "gone", "skipped
 
 
 class JobHunt:
-    def __init__(self, home: Path):
+    def __init__(self, home: Path, resume_override: str | None = None):
         self.home = home.expanduser().resolve()
+        self.resume_override = resume_override or None
         self.profile_path = self.home / "profile.yaml"
         self.store = Store(self.home / "jobs.db")
 
@@ -41,13 +43,39 @@ class JobHunt:
                     profile.write(EXAMPLE_PROFILE.read_text(encoding="utf-8"))
         except FileExistsError:
             pass
+        self._initialize_database()
+        return {"profile": str(self.profile_path), "database": str(self.store.path)}
+
+    def save_profile(self, profile, *, original):
+        validate_profile(profile)
+        self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._initialize_database()
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self.home, delete=False,
+        ) as draft:
+            path = Path(draft.name)
+            try:
+                yaml.safe_dump(profile, draft, sort_keys=False)
+                draft.close()
+                if original is None:
+                    os.link(path, self.profile_path)
+                elif self.profile_path.read_bytes() == original:
+                    os.replace(path, self.profile_path)
+                else:
+                    raise ValueError("The profile changed during setup. Start setup again.")
+            except (FileExistsError, FileNotFoundError) as exc:
+                raise ValueError("The profile changed during setup. Start setup again.") from exc
+            finally:
+                path.unlink(missing_ok=True)
+        return {"profile": str(self.profile_path), "database": str(self.store.path)}
+
+    def _initialize_database(self):
         try:
             with open(self.store.path, "xb", opener=_private_file):
                 pass
         except FileExistsError:
             pass
         self.store.initialize()
-        return {"profile": str(self.profile_path), "database": str(self.store.path)}
 
     def database(self):
         if not self.store.path.is_file():
@@ -135,8 +163,7 @@ class JobHunt:
         from jobhunt.tailor import tailor_resume
 
         job = Job(**self.get_job(job_id))
-        source = self.profile().get("resume", {}).get("source") or "resume.md"
-        source_path = self.home / Path(source).expanduser()
+        source_path = self._resume_source(self.profile())
         folder = job.id if re.fullmatch(r"[a-zA-Z0-9_-]+", job.id) else sha256(job.id.encode()).hexdigest()
         output_dir = Path(out).expanduser() if out is not None else self.home / "tailored" / folder
         return tailor_resume(job, source_path, output_dir, backend=backend)
@@ -185,8 +212,12 @@ class JobHunt:
             if key in profile
         }
 
+    def _resume_source(self, profile):
+        source = profile.get("resume", {}).get("source") or "resume.md"
+        return self.home / Path(source).expanduser()
+
     def _resume_pdf(self, profile):
-        value = profile.get("resume", {}).get("pdf")
+        value = self.resume_override or profile.get("resume", {}).get("pdf")
         if not value:
             return None
         try:
@@ -206,35 +237,67 @@ class JobHunt:
         return {"status": "ready" if path else "missing_pdf", "path": str(path) if path else None}
 
     def doctor(self):
+        from jobhunt.browser_setup import INSTALL_FIX, chromium_installed
+        from jobhunt.tailor.source import parse_source
+
         report = {
             "python": {"version": sys.version.split()[0], "ok": sys.version_info >= (3, 11)},
         }
+        profile = {}
         try:
             profile = self.profile()
-        except ValueError as exc:
-            report["profile"] = {"ok": False, "reason": str(exc)}
-            report["resume_pdf"] = {"ok": False}
+        except (ValueError, OSError) as exc:
+            fix = ("Ask jobhunt to set up your profile in chat." if not self.profile_path.exists()
+                   else "Check the local profile.yaml for errors and read permissions, then run doctor again.")
+            report["profile"] = {
+                "ok": False, "reason": str(exc) if self.profile_path.exists() else "No profile yet.",
+                "fix": fix,
+            }
         else:
             missing = missing_preferences(profile)
             if not profile.get("identity", {}).get("name"):
                 missing.append("identity.name")
             report["profile"] = {"ok": not missing, "missing": missing}
-            report["resume_pdf"] = {"ok": self._resume_pdf(profile) is not None}
+            if missing:
+                report["profile"]["fix"] = "Ask jobhunt to run profile setup and provide the missing details."
+
+        report["resume_pdf"] = {"ok": self._resume_pdf(profile) is not None}
+        if not report["resume_pdf"]["ok"]:
+            report["resume_pdf"]["fix"] = (
+                "Set Resume PDF to an existing PDF in the Claude extension settings or change the --resume path."
+                if self.resume_override else
+                "Run profile setup and give the path to your resume PDF, or set it in the Claude extension settings."
+            )
+        try:
+            parse_source(self._resume_source(profile).read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            report["resume_source"] = {
+                "ok": False,
+                "fix": "Save your resume as resume.md in your jobhunt folder using examples/resume.example.md "
+                       "as a template, or give its Markdown file path during profile setup.",
+            }
+        else:
+            report["resume_source"] = {"ok": True}
         try:
             with self.database().connect() as db:
                 ok = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
         except (ValueError, OSError, sqlite3.Error):
             ok = False
         report["database"] = {"ok": ok}
+        if not ok:
+            report["database"]["fix"] = (
+                "Check that your jobhunt folder is writable and ask jobhunt to set up your profile."
+                if not self.store.path.exists() else
+                "Check that your jobhunt folder is writable. If the tracker still fails, ask your tester contact for help."
+            )
         report["mcp"] = {
             engine: {"cli_on_path": shutil.which(engine) is not None,
                      "registration_hint": f"{engine} mcp add jobhunt -- jobhunt mcp"}
             for engine in ("claude", "codex")
         }
-        report["browser"] = (
-            "Install Chromium with 'python -m playwright install chromium' for jobhunt fill. "
-            "Verify access to Claude in Chrome or the Codex browser if you use it for manual fallback."
-        )
+        report["browser"] = {"ok": chromium_installed()}
+        if not report["browser"]["ok"]:
+            report["browser"]["fix"] = INSTALL_FIX
         return report
 
 

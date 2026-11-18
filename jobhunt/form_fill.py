@@ -486,8 +486,8 @@ def _run(hunt, job_id, url, profile_dir, dry_run, *, headless, observe=None, pub
     except Error as exc:
         if publish and publish.sent:
             return publish.result
-        raise ValueError("Chromium could not start or was closed. Install it with 'python -m playwright install chromium' "
-                         "and check whether the browser profile is already open.") from exc
+        raise ValueError("Chromium could not start or was closed. Run jobhunt setup-browser or ask jobhunt "
+                         "to set up Chromium, and close any other jobhunt browser windows before retrying.") from exc
     return report
 
 
@@ -496,7 +496,7 @@ def fill_form(hunt, job_id, *, url=None, profile_dir=None, dry_run=False, headle
         return _run(hunt, job_id, url, profile_dir, dry_run, headless=True, observe=observe)
     # The worker owns the driver after JSON is returned to CLI or MCP. Closing its last tab ends it.
     args = [sys.executable, "-m", "jobhunt.form_fill", str(hunt.home), job_id, url or "",
-            str(profile_dir) if profile_dir is not None else "", "1" if dry_run else "0"]
+            str(profile_dir) if profile_dir is not None else "", "1" if dry_run else "0", hunt.resume_override or ""]
     child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, text=True, start_new_session=True)
     try:
@@ -532,10 +532,10 @@ class _Publish:
 def _main():
     from jobhunt.service import JobHunt
 
-    home, job_id, url, profile_dir, dry_run = sys.argv[1:]
+    home, job_id, url, profile_dir, dry_run, resume_override = sys.argv[1:]
     publish = _Publish()
     try:
-        _run(JobHunt(Path(home)), job_id, url or None, profile_dir or None, dry_run == "1",
+        _run(JobHunt(Path(home), resume_override), job_id, url or None, profile_dir or None, dry_run == "1",
              headless=False, publish=publish)
     except (ValueError, OSError) as exc:
         if not publish.sent:
