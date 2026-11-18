@@ -1,0 +1,199 @@
+"""Local postings, scores and a dated application ledger."""
+
+import json
+import sqlite3
+from contextlib import closing, contextmanager
+from dataclasses import asdict
+from datetime import datetime, timezone
+
+from jobhunt.sources import canonical_url
+
+STATUSES = ("oa", "phone_screen", "interview", "offer", "rejected", "ghosted")
+CALLBACKS = {"oa", "phone_screen", "interview", "offer"}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    company TEXT NOT NULL,
+    title TEXT NOT NULL,
+    location TEXT NOT NULL,
+    url TEXT NOT NULL,
+    description TEXT NOT NULL,
+    posted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS jobs_url ON jobs(url);
+CREATE TABLE IF NOT EXISTS scores (
+    job_id TEXT PRIMARY KEY REFERENCES jobs(id),
+    score REAL NOT NULL,
+    details TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS applications (
+    id INTEGER PRIMARY KEY,
+    job_id TEXT UNIQUE NOT NULL REFERENCES jobs(id),
+    applied_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outcomes (
+    id INTEGER PRIMARY KEY,
+    application_id INTEGER NOT NULL REFERENCES applications(id),
+    status TEXT NOT NULL CHECK(status IN
+        ('oa','phone_screen','interview','offer','rejected','ghosted')),
+    occurred_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS outcomes_application ON outcomes(application_id, occurred_at);
+CREATE TABLE IF NOT EXISTS contacts (
+    id INTEGER PRIMARY KEY,
+    company TEXT NOT NULL,
+    name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outreach_events (
+    id INTEGER PRIMARY KEY,
+    contact_id INTEGER NOT NULL REFERENCES contacts(id),
+    kind TEXT NOT NULL,
+    occurred_at TEXT NOT NULL
+);
+"""
+
+
+def timestamp(value=None):
+    if value is None:
+        return datetime.now(timezone.utc).isoformat()
+    try:
+        date = datetime.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Use an ISO date or timestamp for --at") from exc
+    if date.tzinfo is None:
+        date = date.replace(tzinfo=timezone.utc)
+    return date.astimezone(timezone.utc).isoformat()
+
+
+def _find_job(conn, identifier):
+    row = conn.execute("SELECT * FROM jobs WHERE id = ?", (identifier,)).fetchone()
+    if row is None and identifier.startswith("https://"):
+        row = conn.execute("SELECT * FROM jobs WHERE url = ?", (canonical_url(identifier),)).fetchone()
+    if row is None:
+        raise ValueError("Job ID or URL was not found in the local database")
+    return row
+
+
+class Store:
+    def __init__(self, path):
+        self.path = path
+
+    @contextmanager
+    def connect(self):
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            yield conn
+
+    def initialize(self):
+        with self.connect() as conn:
+            conn.executescript(SCHEMA)
+
+    def save_jobs(self, jobs):
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for job in jobs:
+                previous = conn.execute("SELECT * FROM jobs WHERE id = ?", (job.id,)).fetchone()
+                values = asdict(job)
+                if previous is not None and dict(previous) != values:
+                    conn.execute("DELETE FROM scores WHERE job_id = ?", (job.id,))
+                conn.execute(
+                    """INSERT INTO jobs (id,source,company,title,location,url,description,posted_at)
+                    VALUES (:id,:source,:company,:title,:location,:url,:description,:posted_at)
+                    ON CONFLICT(id) DO UPDATE SET source=excluded.source, company=excluded.company,
+                    title=excluded.title, location=excluded.location, url=excluded.url,
+                    description=excluded.description, posted_at=excluded.posted_at""",
+                    values,
+                )
+
+    def jobs(self):
+        with self.connect() as conn:
+            return [dict(row) for row in conn.execute("SELECT * FROM jobs ORDER BY id")]
+
+    def get_job(self, job_id):
+        with self.connect() as conn:
+            return dict(_find_job(conn, job_id))
+
+    def save_score(self, job, result):
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = conn.execute("SELECT * FROM jobs WHERE id = ?", (job["id"],)).fetchone()
+            if current is None or dict(current) != job:
+                raise ValueError("Posting changed during ranking. Run rank again.")
+            conn.execute(
+                """INSERT INTO scores (job_id,score,details) VALUES (?,?,?)
+                ON CONFLICT(job_id) DO UPDATE SET score=excluded.score,details=excluded.details""",
+                (job["id"], result["score"], json.dumps(result)),
+            )
+
+    def queue(self, limit=20):
+        if limit < 1:
+            raise ValueError("Queue limit must be positive")
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT j.id,j.company,j.title,j.location,j.url,j.posted_at,s.details
+                FROM scores s JOIN jobs j ON j.id=s.job_id
+                WHERE NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id)
+                    AND json_array_length(s.details, '$.vetoes') = 0
+                ORDER BY s.score DESC,julianday(j.posted_at) DESC,j.id LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["ranking"] = json.loads(item.pop("details"))
+            output.append(item)
+        return output
+
+    def log_applied(self, job_id, confirmed, at=None):
+        if confirmed is not True:
+            raise ValueError("Ask the person to confirm they applied before logging it")
+        when = timestamp(at)
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            job_id = _find_job(conn, job_id)["id"]
+            conn.execute(
+                """INSERT INTO applications (job_id,applied_at) VALUES (?,?)
+                ON CONFLICT(job_id) DO NOTHING""",
+                (job_id, when),
+            )
+            row = conn.execute("SELECT * FROM applications WHERE job_id = ?", (job_id,)).fetchone()
+            return dict(row)
+
+    def log_outcome(self, job_id, status, at=None):
+        if status not in STATUSES:
+            raise ValueError("Outcome must be one of " + ", ".join(STATUSES))
+        when = timestamp(at)
+        with self.connect() as conn:
+            job_id = _find_job(conn, job_id)["id"]
+            app = conn.execute("SELECT * FROM applications WHERE job_id = ?", (job_id,)).fetchone()
+            if app is None:
+                raise ValueError("Log the confirmed application before its outcome")
+            if datetime.fromisoformat(when) < datetime.fromisoformat(app["applied_at"]):
+                raise ValueError("Outcome cannot precede application")
+            cursor = conn.execute(
+                "INSERT INTO outcomes (application_id,status,occurred_at) VALUES (?,?,?)",
+                (app["id"], status, when),
+            )
+            return {"id": cursor.lastrowid, "job_id": job_id, "status": status, "occurred_at": when}
+
+    def stats(self):
+        counts = dict.fromkeys(("applied", *STATUSES), 0)
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT a.id, o.status FROM applications a
+                LEFT JOIN outcomes o ON o.application_id=a.id
+                ORDER BY a.id, julianday(o.occurred_at), o.id"""
+            ).fetchall()
+        latest = {}
+        callbacks = set()
+        for row in rows:
+            status = row["status"] or "applied"
+            latest[row["id"]] = status
+            if status in CALLBACKS:
+                callbacks.add(row["id"])
+        for status in latest.values():
+            counts[status] += 1
+        return {"applications": len(latest), "callbacks": len(callbacks), "latest_status": counts}
