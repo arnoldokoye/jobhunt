@@ -3,13 +3,13 @@
 import json
 import sqlite3
 from contextlib import closing, contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 import re
 from urllib.parse import unquote, urlsplit
 
-from jobhunt.sources import UNKNOWN_TITLE, canonical_url
+from jobhunt.sources import UNKNOWN_TITLE, Job, canonical_url
 
 STATUSES = ("oa", "phone_screen", "interview", "offer", "rejected", "ghosted")
 CALLBACKS = {"oa", "phone_screen", "interview", "offer"}
@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS jobs_url ON jobs(url);
 {_BOARD_REFRESHES_SCHEMA}
+CREATE TABLE IF NOT EXISTS workday_scans (
+    slug TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    last_success_at TEXT NOT NULL,
+    newest_posted_at TEXT,
+    job_ids TEXT NOT NULL,
+    PRIMARY KEY (slug, scope)
+);
 CREATE TABLE IF NOT EXISTS board_jobs (
     ats TEXT NOT NULL,
     slug TEXT NOT NULL,
@@ -168,6 +176,12 @@ def _save_job(conn, job, *, preserve_unknown_fields=False):
     previous = conn.execute("SELECT * FROM jobs WHERE id = ?", (job.id,)).fetchone()
     values = asdict(job)
     if previous is not None:
+        if job.source == "workday" and not values["description"]:
+            values["description"] = previous["description"]
+            if previous["description"] and (
+                not values["location"] or re.fullmatch(r"\d+ locations?", values["location"], re.I)
+            ):
+                values["location"] = previous["location"] or values["location"]
         if preserve_unknown_fields:
             if values["title"] == UNKNOWN_TITLE:
                 values["title"] = previous["title"]
@@ -240,7 +254,7 @@ class Store:
             for job in jobs:
                 _save_job(conn, job)
 
-    def save_refreshes(self, refreshes):
+    def save_refreshes(self, refreshes, *, workday_scopes=None):
         """Record board results and deactivate only jobs missing from a complete read."""
         if not refreshes:
             return
@@ -287,6 +301,48 @@ class Store:
                         AND active=1 AND (last_seen IS NULL OR last_seen < ?)""",
                         (*key, result.started_at),
                     )
+                if result.status in {"complete", "filtered"} and result.ats == "workday" and workday_scopes:
+                    conn.execute(
+                        """INSERT INTO workday_scans (slug,scope,last_success_at,newest_posted_at,job_ids)
+                        VALUES (?,?,?,?,?) ON CONFLICT(slug,scope) DO UPDATE SET
+                        last_success_at=excluded.last_success_at,
+                        newest_posted_at=excluded.newest_posted_at, job_ids=excluded.job_ids""",
+                        (result.slug, workday_scopes[result.slug], result.started_at,
+                         result.newest_posted_at, json.dumps([job.id for job in result.jobs])),
+                    )
+
+    def recent_workday_scans(self, since):
+        """Load successful scoped listings, retaining empty results as cache hits."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT s.slug, s.scope, j.* FROM workday_scans s
+                LEFT JOIN json_each(s.job_ids) ids
+                LEFT JOIN board_jobs b ON b.ats='workday' AND b.slug=s.slug AND b.active=1 AND b.job_id=ids.value
+                LEFT JOIN jobs j ON j.id=b.job_id
+                WHERE s.last_success_at >= ? ORDER BY s.slug, s.scope, ids.key""",
+                (since,),
+            )
+            scans = {}
+            for row in rows:
+                item = dict(row)
+                jobs = scans.setdefault((item.pop("slug"), item.pop("scope")), [])
+                if item["id"] is not None:
+                    jobs.append(Job(**item))
+            return scans
+
+    def save_workday_detail(self, original, detail):
+        """Merge lazy details without replacing a concurrent listing update."""
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = Job(**dict(_find_job(conn, original.id)))
+            if current.url == original.url and not current.description:
+                current = replace(
+                    current, description=detail.description,
+                    title=detail.title if current.title == UNKNOWN_TITLE else current.title,
+                    location=detail.location if current.location == original.location else current.location,
+                )
+                _save_job(conn, current)
+            return asdict(current)
 
     def gone_boards(self):
         with self.connect() as conn:

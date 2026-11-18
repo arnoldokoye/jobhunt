@@ -2,7 +2,7 @@
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -17,14 +17,14 @@ from random import uniform
 import re
 from threading import BoundedSemaphore, Lock
 from time import monotonic, sleep
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 import yaml
 
 from jobhunt.untrusted import clean_text
 
-from .urls import canonical_url
+from .urls import canonical_url, verify_destination
 
 _LOG = logging.getLogger(__name__)
 _ENDPOINTS = {
@@ -35,8 +35,9 @@ _ENDPOINTS = {
 _SLUG = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_. -]*")
 _WORKDAY_SLUG = re.compile(r"[A-Za-z0-9-]+/wd\d+/[A-Za-z0-9_-]+", re.I)
 _PAGE_SIZE = 20
-_PAGE_CAP = 5
-DEFAULT_WORKERS = 16
+_CATALOG_PAGE_CAP = 2
+_FAVORITE_PAGE_CAP = 5
+MAX_WORKERS = DEFAULT_WORKERS = 8
 DEFAULT_WORKDAY_REQUESTS_PER_SECOND = 20
 UNKNOWN_TITLE = "Untitled posting"
 _RATE_STATUSES = {429, 503}
@@ -62,6 +63,15 @@ class BoardRefresh:
     jobs: list[Job]
     reason: str | None
     started_at: str
+    newest_posted_at: str | None = None
+
+
+@dataclass
+class _BoardListing:
+    jobs: list[Job]
+    issues: list[str]
+    newest_posted_at: str | None = None
+    filtered: bool = False
 
 
 class BoardFetchError(ValueError):
@@ -103,7 +113,7 @@ class _RequestPolicy:
     @contextmanager
     def permit(self, host, provider, deadline):
         workday = provider == "workday"
-        limit = (1 if workday else 2) if self.recovery else (3 if workday else 8)
+        limit = (1 if workday else 2) if self.recovery else (2 if workday else MAX_WORKERS)
         with self.lock:
             slots = self.host_slots.get(host)
             if slots is None:
@@ -128,17 +138,19 @@ class _RequestPolicy:
             slots.release()
 
 
-def board_key(board: Mapping[str, str]) -> tuple[str, str]:
+def board_key(board: Mapping[str, str | bool]) -> tuple[str, str]:
     """Validate a board and return its ATS and stable public identifier."""
     if not isinstance(board, Mapping):
         raise ValueError("each board needs a company, ATS and public identifier")
-    fields = set(board) - {"validated"}
+    fields = set(board) - {"validated", "favorite"}
     base = {"company", "ats"}
     workday_fields = base | {"tenant", "wd", "site"}
     provider = board.get("ats")
     if fields != base | {"slug"} and (provider != "workday" or fields != workday_fields):
         raise ValueError("each board needs a company, ATS and public identifier")
-    if any(not isinstance(value, str) or not value.strip() for value in board.values()):
+    if "favorite" in board and type(board["favorite"]) is not bool:
+        raise ValueError("board favorite must be true or false")
+    if any(not isinstance(value, str) or not value.strip() for key, value in board.items() if key != "favorite"):
         raise ValueError("board values must be non-empty text")
     slug = "/".join(board[field] for field in ("tenant", "wd", "site")) if fields == workday_fields else board["slug"]
     if provider == "workday":
@@ -149,7 +161,7 @@ def board_key(board: Mapping[str, str]) -> tuple[str, str]:
     return provider, slug
 
 
-def load_boards(path: str | Path | None = None) -> list[dict[str, str]]:
+def load_boards(path: str | Path | None = None) -> list[dict[str, str | bool]]:
     """Load the packaged public directory or the same YAML format from a local file."""
     resource = Path(path) if path is not None else files("jobhunt").joinpath("data", "boards.yaml")
     try:
@@ -529,148 +541,156 @@ def _title_matches(title, words):
     return all(word in title.casefold() for word in words)
 
 
-def _workday_jobs(client, board, slug, search, deadline, cutoff, policy):
+def _workday_jobs(client, board, slug, search, deadline, cutoff, policy, new_grad):
     tenant, instance, site = slug.split("/")
     public = f"https://{tenant}.{instance}.myworkdayjobs.com"
     api = f"{public}/wday/cxs/{tenant}/{site}"
     now = datetime.now(timezone.utc)
-    listings = {}
+    terms = [search]
+    if new_grad and " ".join(search.casefold().split()) != "new grad":
+        terms.append("new grad")
+    cap = _FAVORITE_PAGE_CAP if board.get("favorite") else _CATALOG_PAGE_CAP
+    jobs = {}
     issues = []
-
+    newest = None
+    read_page = False
+    filtered = bool(search or new_grad or cutoff is not None)
 
     def issue(field, problem):
         _posting_issue(issues, "workday", slug, field, problem)
 
-    expected_total = None
-    stopped_at_cutoff = False
-    for offset in range(0, _PAGE_CAP * _PAGE_SIZE, _PAGE_SIZE):
-        try:
-            payload = _request(client, f"{api}/jobs", policy, "workday", deadline=deadline,
-                               initial=offset == 0, search_body={
-                "appliedFacets": {}, "limit": _PAGE_SIZE, "offset": offset,
-                # Use the board's default listing order for the age-based scan.
-                "searchText": search if cutoff is None else "",
-            })
-            rows = _rows(payload, "workday")
-            total = payload.get("total")
-            if type(total) is not int or total < 0 or (offset < total and not rows):
-                raise BoardFetchError("invalid Workday pagination")
-        except (httpx.HTTPError, ValueError) as exc:
-            if not listings:
-                raise
-            issues.append(_failure_reason(exc, fallback="Workday listing page unavailable"))
-            break
-        if expected_total is not None and total != expected_total:
-            issues.append("Workday total changed during pagination")
-        expected_total = total
-        old_rows = 0
-        for row in rows:
-            if not isinstance(row, dict):
-                issue("jobPostings[]", "expected a posting object")
-                continue
-            posted_on = _text(row.get("postedOn"), "postedOn", issue)
-            posted_at = _workday_date(posted_on, now) if posted_on else None
-            # Workday exposes only day labels. Keep a day's results if any part
-            # of that day falls in the window.
-            old = cutoff is not None and posted_at is not None and (
-                datetime.fromisoformat(posted_at) + timedelta(days=1) <= cutoff
-            )
-            old_rows += old
-            external_path = row.get("externalPath")
+    for term in terms:
+        expected_total = None
+        seen = set()
+        for offset in range(0, cap * _PAGE_SIZE, _PAGE_SIZE):
             try:
-                path = _workday_path(external_path)
-            except BoardFetchError as exc:
-                issue("externalPath", "missing Workday job path" if external_path is None else str(exc))
-            else:
-                listings.setdefault(path, (row, posted_at, old))
-        if cutoff is not None and rows and old_rows == len(rows):
-            stopped_at_cutoff = True
-            break
-        if offset + _PAGE_SIZE >= total:
-            break
-    else:
-        issues.append("Workday listing cap reached")
-    if not stopped_at_cutoff and expected_total != len(listings):
-        issues.append("incomplete Workday listing set")
-
-    jobs = []
-    timed_out = False
-    words = search.casefold().split()
-    for path, (row, posted_at, old) in listings.items():
-        if old:
-            continue
-        title = _text(row.get("title"), "title", issue, required=True)
-        if title and not _title_matches(title, words):
-            continue
-        description = ""
-        location = _locations(_location_values(row.get("locationsText"), "locationsText", issue))
-        if not timed_out:
-            try:
-                payload = _request(client, f"{api}{path}", policy, "workday", deadline=deadline)
+                payload = _request(client, f"{api}/jobs", policy, "workday", deadline=deadline,
+                                   initial=not read_page, search_body={
+                    "appliedFacets": {}, "limit": _PAGE_SIZE, "offset": offset, "searchText": term,
+                })
+                rows = _rows(payload, "workday")
+                total = payload.get("total")
+                if type(total) is not int or total < 0 or (offset < total and not rows):
+                    raise BoardFetchError("invalid Workday pagination")
             except (httpx.HTTPError, ValueError) as exc:
-                timed_out = isinstance(exc, BoardTimeout)
-                issues.append(_failure_reason(exc, fallback="Workday detail unavailable"))
-                _LOG.warning("Workday detail unavailable for a posting on %s", slug)
-            else:
-                detail = _object(payload, "detail response", issue, required=True)
-                info = _object(detail.get("jobPostingInfo"), "jobPostingInfo", issue, required=True)
-                title = title or _text(info.get("title"), "jobPostingInfo.title", issue)
-                description = _text(info.get("jobDescription"), "jobPostingInfo.jobDescription", issue)
-                labels = [
-                    label for key in ("location", "jobLocation", "additionalLocations")
-                    for label in _location_values(info.get(key), f"jobPostingInfo.{key}", issue)
-                ]
-                location = _locations(labels) or location
-        if not title or _title_matches(title, words):
-            jobs.append(_make_job(
-                board, title, canonical_url(f"{public}/{site}{path}"), location, description, posted_at,
-            ))
-    return jobs, issues
-
-
-def _fetch_board(client, board, provider, slug, search, deadline, cutoff, policy):
-    if provider == "workday":
-        jobs, issues = _workday_jobs(client, board, slug, search, deadline, cutoff, policy)
-    else:
-        url = _ENDPOINTS[provider].format(slug=quote(slug, safe=""))
-        payload = _request(client, url, policy, provider, deadline=deadline, initial=True)
-        jobs = []
-        issues = []
-
-
-        def issue(field, problem):
-            _posting_issue(issues, provider, slug, field, problem)
-
-        rows = _rows(payload, provider)
-        words = search.casefold().split()
-        title_field = "text" if provider == "lever" else "title"
-        if provider == "greenhouse" and (meta := payload.get("meta")) is not None:
-            total = meta.get("total", len(rows)) if isinstance(meta, dict) else None
-            if type(total) is not int or total != len(rows):
-                issues.append("incomplete Greenhouse listing set")
-        for row in rows:
-            if monotonic() >= deadline:
-                issues.append("board timeout")
+                if not read_page:
+                    raise
+                issues.append(_failure_reason(exc, fallback="Workday listing page unavailable"))
                 break
-            if not isinstance(row, dict):
-                issue("response[]" if provider == "lever" else "jobs[]", "expected a posting object")
-                continue
-            if provider == "ashby" and row.get("isListed") is False:
-                continue
-            title = _text(row.get(title_field), title_field, issue, required=True)
-            if title and words and not _title_matches(title, words):
-                continue
-            if job := _normalize(board, slug, row, title, issue):
-                jobs.append(job)
-    return jobs, issues
+            read_page = True
+            if expected_total is not None and total != expected_total:
+                issues.append("Workday total changed during pagination")
+            expected_total = total
+            if len(rows) != min(_PAGE_SIZE, max(0, total - offset)):
+                issues.append("incomplete Workday listing set")
+            for row in rows:
+                if not isinstance(row, dict):
+                    issue("jobPostings[]", "expected a posting object")
+                    continue
+                external_path = row.get("externalPath")
+                try:
+                    path = _workday_path(external_path)
+                except BoardFetchError as exc:
+                    issue("externalPath", "missing Workday job path" if external_path is None else str(exc))
+                    continue
+                if path in seen:
+                    issues.append("incomplete Workday listing set")
+                seen.add(path)
+                posted_on = _text(row.get("postedOn"), "postedOn", issue)
+                posted_at = _workday_date(posted_on, now) if posted_on else None
+                if posted_at is not None:
+                    newest = max(newest or posted_at, posted_at)
+                    # Workday provides day labels. Keep dates that overlap the window.
+                    if cutoff is not None and datetime.fromisoformat(posted_at) + timedelta(days=1) <= cutoff:
+                        continue
+                title = _text(row.get("title"), "title", issue, required=True)
+                location = _locations(_location_values(row.get("locationsText"), "locationsText", issue))
+                jobs.setdefault(path, _make_job(
+                    board, title, canonical_url(f"{public}/{site}{path}"), location, "", posted_at,
+                ))
+            if offset + _PAGE_SIZE >= total:
+                break
+        else:
+            filtered = True
+    return _BoardListing(list(jobs.values()), issues, newest, filtered)
 
 
-def fetch_board(client: httpx.Client, board: Mapping[str, str], *, search: str = "") -> list[Job]:
-    """Fetch and normalize public jobs from one board. Search narrows titles."""
+def load_workday_detail(client: httpx.Client, job: Job) -> Job:
+    """Read details for a selected Workday posting using its verified public URL."""
+    if job.source != "workday" or verify_destination(job, job.url)["status"] != "verified":
+        raise BoardFetchError("invalid Workday posting URL")
+    try:
+        public = urlsplit(canonical_url(job.url))
+        tenant, instance, _ = public.hostname.split(".", 2)
+        _, site, external_path = public.path.split("/", 2)
+        path = _workday_path(f"/{external_path}")
+    except ValueError as exc:
+        raise BoardFetchError("invalid Workday posting URL") from exc
+    url = f"https://{public.hostname}/wday/cxs/{tenant}/{site}{path}"
+    policy = _RequestPolicy(DEFAULT_WORKDAY_REQUESTS_PER_SECOND)
+    payload = _request(client, url, policy, "workday", deadline=_deadline("workday"))
+    info = payload.get("jobPostingInfo") if isinstance(payload, dict) else None
+    if not isinstance(info, dict):
+        raise BoardFetchError("invalid Workday posting detail")
+    issues = []
+
+    def issue(field, problem):
+        _posting_issue(issues, "workday", f"{tenant}/{instance}/{site}", f"jobPostingInfo.{field}", problem)
+
+    title = _text(info.get("title"), "title", issue) if job.title == UNKNOWN_TITLE else job.title
+    description = _text(info.get("jobDescription"), "jobDescription", issue)
+    labels = [
+        label for key in ("location", "jobLocation", "additionalLocations")
+        for label in _location_values(info.get(key), key, issue)
+    ]
+    return replace(job, title=title or job.title, location=_locations(labels) or job.location,
+                   description=description or job.description)
+
+
+def _fetch_board(client, board, provider, slug, search, deadline, cutoff, policy, new_grad):
+    if provider == "workday":
+        return _workday_jobs(client, board, slug, search, deadline, cutoff, policy, new_grad)
+    url = _ENDPOINTS[provider].format(slug=quote(slug, safe=""))
+    payload = _request(client, url, policy, provider, deadline=deadline, initial=True)
+    jobs = []
+    issues = []
+
+
+    def issue(field, problem):
+        _posting_issue(issues, provider, slug, field, problem)
+
+    rows = _rows(payload, provider)
+    words = search.casefold().split()
+    title_field = "text" if provider == "lever" else "title"
+    if provider == "greenhouse" and (meta := payload.get("meta")) is not None:
+        total = meta.get("total", len(rows)) if isinstance(meta, dict) else None
+        if type(total) is not int or total != len(rows):
+            issues.append("incomplete Greenhouse listing set")
+    for row in rows:
+        if monotonic() >= deadline:
+            issues.append("board timeout")
+            break
+        if not isinstance(row, dict):
+            issue("response[]" if provider == "lever" else "jobs[]", "expected a posting object")
+            continue
+        if provider == "ashby" and row.get("isListed") is False:
+            continue
+        title = _text(row.get(title_field), title_field, issue, required=True)
+        if title and words and not _title_matches(title, words):
+            continue
+        if job := _normalize(board, slug, row, title, issue):
+            jobs.append(job)
+    return _BoardListing(jobs, issues, filtered=bool(search))
+
+
+def fetch_board(
+    client: httpx.Client, board: Mapping[str, str | bool], *, search: str = "", new_grad: bool = False,
+) -> list[Job]:
+    """Fetch and normalize public jobs from one board."""
     provider, slug = board_key(board)
     policy = _RequestPolicy(DEFAULT_WORKDAY_REQUESTS_PER_SECOND)
-    jobs, _ = _fetch_board(client, board, provider, slug, search, _deadline(provider), None, policy)
-    return jobs
+    return _fetch_board(client, board, provider, slug, search.strip(),
+                        _deadline(provider), None, policy, new_grad).jobs
 
 
 def _failure_reason(exc, fallback="invalid board response"):
@@ -692,14 +712,15 @@ def _deadline(provider, timeout=None):
 
 
 def refresh_boards(
-    client: httpx.Client, boards: Iterable[Mapping[str, str]] | None = None, *,
+    client: httpx.Client, boards: Iterable[Mapping[str, str | bool]] | None = None, *,
     search: str = "", workers: int = DEFAULT_WORKERS, board_timeout: float | None = None,
-    since_hours: int | None = None, progress=None,
+    since_hours: int | None = None, progress=None, new_grad: bool = False,
     workday_requests_per_second: float = DEFAULT_WORKDAY_REQUESTS_PER_SECOND,
 ) -> list[BoardRefresh]:
     """Fetch boards concurrently and report coverage separately from sightings."""
     if type(workers) is not int or workers < 1:
         raise ValueError("Workers must be a positive integer")
+    workers = min(workers, MAX_WORKERS)
     if board_timeout is not None and (not math.isfinite(board_timeout) or board_timeout <= 0):
         raise ValueError("Board timeout must be a positive number of seconds")
     if not math.isfinite(workday_requests_per_second) or workday_requests_per_second <= 0:
@@ -723,18 +744,21 @@ def refresh_boards(
         started_at = datetime.now(timezone.utc).isoformat()
         deadline = _deadline(provider, board_timeout)
         try:
-            jobs, issues = _fetch_board(client, board, provider, slug, search, deadline, cutoff, policy)
+            listing = _fetch_board(client, board, provider, slug, search, deadline, cutoff, policy, new_grad)
         except (httpx.HTTPError, ValueError) as exc:
             reason = _failure_reason(exc)
             status = "gone" if isinstance(exc, _BoardGone) else "failed"
             _LOG.warning("Public board %s:%s unavailable (%s)", provider, slug, reason)
             return BoardRefresh(provider, slug, status, [], reason, started_at)
         if monotonic() >= deadline:
-            issues.append("board timeout")
-        if issues:
-            return BoardRefresh(provider, slug, "partial", jobs, "; ".join(dict.fromkeys(issues)), started_at)
-        filtered = search or (provider == "workday" and cutoff is not None)
-        return BoardRefresh(provider, slug, "filtered" if filtered else "complete", jobs, None, started_at)
+            listing.issues.append("board timeout")
+        if listing.issues:
+            status = "partial"
+            reason = "; ".join(dict.fromkeys(listing.issues))
+        else:
+            status = "filtered" if listing.filtered else "complete"
+            reason = None
+        return BoardRefresh(provider, slug, status, listing.jobs, reason, started_at, listing.newest_posted_at)
 
     results = {}
     retry = []
@@ -761,11 +785,12 @@ def refresh_boards(
 
 
 def discover(
-    client: httpx.Client, boards: Iterable[Mapping[str, str]] | None = None, *, search: str = "",
+    client: httpx.Client, boards: Iterable[Mapping[str, str | bool]] | None = None, *,
+    search: str = "", new_grad: bool = False,
 ) -> list[Job]:
     """Read public boards concurrently and deduplicate by canonical posting URL."""
     jobs = {}
-    for result in refresh_boards(client, boards, search=search):
+    for result in refresh_boards(client, boards, search=search, new_grad=new_grad):
         for job in result.jobs:
             jobs.setdefault(job.id, job)
     return list(jobs.values())

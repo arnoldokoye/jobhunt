@@ -37,10 +37,9 @@ def test_live_benchmark_reports_per_ats_outcomes(benchmark_discovery, monkeypatc
         if host == "api.lever.co":
             return httpx.Response(429, headers={"Retry-After": "120"})
         if host == "acme-robotics.wd1.myworkdayjobs.com":
-            if request.method == "POST":
-                assert json.loads(request.content)["searchText"] == "intern"
-                return httpx.Response(200, json=workday)
-            return httpx.Response(404)
+            assert request.method == "POST"
+            assert json.loads(request.content)["searchText"] == "intern"
+            return httpx.Response(200, json=workday)
         pytest.fail(f"Unexpected benchmark request: {request.url}")
 
     create_client = httpx.Client
@@ -58,7 +57,7 @@ def test_live_benchmark_reports_per_ats_outcomes(benchmark_discovery, monkeypatc
     assert "ashby: 0 ok, 0 partial, 1 failed" in output
     assert "greenhouse: 1 ok, 0 partial, 0 failed" in output
     assert "lever: 0 ok, 0 partial, 1 failed" in output
-    assert "workday: 0 ok, 1 partial, 0 failed" in output
+    assert "workday: 1 ok, 0 partial, 0 failed" in output
     assert "Rate-limit failures (HTTP 429/503): 1/4 (25.00%), plus 0 partial boards" in output
 
 

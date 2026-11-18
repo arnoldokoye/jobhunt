@@ -43,6 +43,7 @@ POSTING = Job(
 @pytest.fixture
 def source(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "no-executables"))
+    monkeypatch.setattr(tailor.output, "_render_pdf", lambda html, path: False)
     path = tmp_path / "resume.md"
     path.write_text(SOURCE, encoding="utf-8")
     return path
@@ -70,7 +71,9 @@ def test_deterministic_resume_has_literal_keyword_evidence_and_local_artifacts(s
     result = tailor.tailor_resume(POSTING, source, source.parent / "out")
     assert source.read_text(encoding="utf-8") == SOURCE
     assert result["tex"] is result["pdf"] is None
-    assert result["warnings"] == []
+    assert result["warnings"] == [
+        "PDF generation was unavailable. Open the HTML draft to review your resume.",
+    ]
     markdown = read(result, "markdown")
     html = read(result, "html")
     report = read(result, "report")

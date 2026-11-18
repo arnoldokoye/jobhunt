@@ -34,7 +34,7 @@ def _baseline(resume, keywords, options):
     for section in resume.sections:
         blocks = []
         for block in section.blocks:
-            if isinstance(block, str) or section.education:
+            if isinstance(block, str) or not section.editable:
                 blocks.append(block)
                 continue
             bullets = []
@@ -60,7 +60,7 @@ def _proposal_prompt(job, resume, options):
             "section_id": section.id,
             "editable_bullets": [
                 {"id": bullet.id, "allowed_text": options[bullet.id]}
-                for block in section.blocks if isinstance(block, list) and not section.education
+                for block in section.blocks if isinstance(block, list) and section.editable
                 for bullet in block
             ],
         }
@@ -119,6 +119,8 @@ def _validated_edits(requested, originals, options, rejections):
             rejections.append(f"[{bullet_id}] has duplicate proposals. Kept the checked baseline.")
         elif section.education:
             rejections.append(f"[{bullet_id}] belongs to required education and stays unchanged.")
+        elif not section.editable:
+            rejections.append(f"[{bullet_id}] belongs to Unsorted and stays unchanged.")
         elif set(item) == {"id", "drop"} and item["drop"] is True:
             edits[bullet_id] = None
         elif set(item) == {"id", "text"} and isinstance(item["text"], str):
@@ -188,13 +190,13 @@ def tailor_resume(job, source_path: Path, output_dir: Path, *, backend=None):
     try:
         source_text = source_path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
-        raise ValueError("Resume source not found. Add resume.md or set resume.source in profile.yaml.") from exc
+        raise ValueError("Resume source not found. Import a resume or set resume.source in profile.yaml.") from exc
     source = parse_source(source_text)
     keywords, suspicious = posting_keywords(job)
     originals = _all_bullets(source)
     options = {
         bullet_id: wording_options(bullet.text, keywords)
-        for bullet_id, (section, bullet) in originals.items() if not section.education
+        for bullet_id, (section, bullet) in originals.items() if section.editable
     }
     current = _baseline(source, keywords, options)
     warnings = [_WARNING] if suspicious else []

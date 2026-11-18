@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-from jobhunt.service import JobHunt
+from jobhunt.service import DEFAULT_REFRESH_HOURS, JobHunt
 from jobhunt.sources import DEFAULT_WORKERS
 from jobhunt.store import CONTACT_KINDS, DEFAULT_QUEUE_LIMIT, OUTREACH_KINDS, STATUSES
 
@@ -34,12 +34,18 @@ def build_parser():
     find.add_argument("--ats", choices=("greenhouse", "lever", "ashby", "workday"))
     find.add_argument("--limit-boards", type=int)
     find.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
-    find.add_argument("--since-hours", type=int, metavar="N", help="Stop scanning Workday at older listings")
+    find.add_argument("--since-hours", type=int, metavar="N", help="Keep Workday postings from the last N hours")
+    find.add_argument("--refresh-hours", type=float, default=DEFAULT_REFRESH_HOURS, metavar="N",
+                      help="Reuse successful Workday searches for N hours (default 6, 0 disables)")
+    find.add_argument("--full", action="store_true", help="Refresh Workday even when a recent result is cached")
     find.add_argument("--board-timeout", type=float, metavar="SECONDS", help="Override the board time budget")
     boards = commands.add_parser("boards", help="Inspect locally recorded board statuses")
     boards.add_argument("--gone", action="store_true", required=True, help="List boards that returned HTTP 404")
     rank = commands.add_parser("rank", help="Rank stored postings")
     rank.add_argument("job_id", nargs="?")
+    resume = commands.add_parser("import-resume", help="Preview and import a local PDF, DOCX or TXT resume")
+    resume.add_argument("path", type=Path)
+    resume.add_argument("--confirm-token", help="Save the exact preview from a previous invocation")
     tailor = commands.add_parser("tailor", help="Write a source-traced resume and report")
     tailor.add_argument("job_id")
     tailor.add_argument("--out", type=Path, help="Directory for the tailored files")
@@ -149,7 +155,7 @@ def main(argv=None):
                 result = app.find_jobs(
                     args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,
                     workers=args.workers, board_timeout=args.board_timeout,
-                    since_hours=args.since_hours, progress=_progress,
+                    since_hours=args.since_hours, progress=_progress, refresh_hours=args.refresh_hours, full=args.full,
                 )
                 counts = result["boards"]
                 if counts["partial"] or counts["failed"]:
@@ -157,10 +163,25 @@ def main(argv=None):
                           f"{counts['failed']} failed. See issues in the result.", file=sys.stderr)
                 if counts["gone"]:
                     print(f"{counts['gone']} boards returned HTTP 404. See jobhunt boards --gone.", file=sys.stderr)
+                if counts["skipped_recent"]:
+                    print(f"Reused recent Workday results from {counts['skipped_recent']} boards.", file=sys.stderr)
             case "boards":
                 result = app.gone_boards()
             case "rank":
                 result = app.rank_jobs(args.job_id)
+            case "import-resume":
+                result = app.import_resume(args.path, confirm_token=args.confirm_token)
+                if result["status"] == "preview" and sys.stdin.isatty():
+                    print(result["preview"], file=sys.stderr)
+                    for warning in result["warnings"]:
+                        print(warning, file=sys.stderr)
+                    action = "Replace the existing local resume.md" if result["replaces_existing"] else (
+                        "Save as local resume.md"
+                    )
+                    if _prompt(f"{action}? [y/N]").lower() in {"y", "yes"}:
+                        result = app.import_resume(args.path, confirm_token=result["confirm_token"])
+                    else:
+                        result = {"status": "cancelled"}
             case "tailor":
                 result = app.tailor_resume(args.job_id, args.out, backend=args.backend)
             case "fill":

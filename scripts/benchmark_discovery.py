@@ -18,18 +18,19 @@ from jobhunt.sources import DEFAULT_WORKERS, load_boards, refresh_boards
 
 
 def workday_response(request):
-    if request.method == "GET":
-        return {"jobPostingInfo": {"jobDescription": "Python experience."}}
-    offset = json.loads(request.content)["offset"]
+    assert request.method == "POST", "Workday discovery must only read listings"
+    body = json.loads(request.content)
+    assert body["searchText"] == "robotics"
+    offset = body["offset"]
     if offset not in (0, 20):
         raise AssertionError(f"Fetched an older Workday page at offset {offset}")
     return {
         "total": 100,
         "jobPostings": [
             {
-                "title": "Robotics Intern" if i in (0, 20) else "Design Intern",
+                "title": "Robotics Intern",
                 "externalPath": f"/job/posting-{i}",
-                "postedOn": "Posted Today" if offset == 0 else "Posted 10 Days Ago",
+                "postedOn": "Posted Today" if i == 0 else "Posted 10 Days Ago",
             }
             for i in range(offset, offset + 20)
         ],
@@ -89,7 +90,7 @@ def benchmark():
     assert len(result["jobs"]) == len(boards)
     assert result["boards"]["filtered"] == len(boards)
     assert not result["issues"]
-    assert requests["workday_get"] == counts["workday"]
+    assert requests["workday_get"] == 0
     assert requests["workday_post"] == counts["workday"] * 2
     print(f"{len(boards):,} boards, {len(result['jobs']):,} matches, "
           f"{requests.total():,} mocked requests in {elapsed:.2f} s (25 ms per request)")

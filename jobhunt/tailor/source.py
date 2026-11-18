@@ -27,6 +27,10 @@ class Section:
     def education(self):
         return self.heading.casefold() == "education"
 
+    @property
+    def editable(self):
+        return not (self.education or self.heading.casefold() == "unsorted")
+
 
 @dataclass
 class Resume:
@@ -35,7 +39,7 @@ class Resume:
     sections: list[Section]
 
 
-def _has_contact(lines):
+def has_contact(lines):
     return any(
         EMAIL.search(line)
         or any(
@@ -84,7 +88,7 @@ def parse_source(text):
             resume.contact.append(line.strip())
         else:
             section.blocks.append(line.strip())
-    if not _has_contact(resume.contact):
+    if not has_contact(resume.contact):
         raise ValueError("Resume source must include an email or phone number beneath the name")
     if not any(section.education and section.blocks for section in resume.sections):
         raise ValueError("Resume source must include a nonempty '## Education' section")

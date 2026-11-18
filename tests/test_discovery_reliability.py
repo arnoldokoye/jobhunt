@@ -127,27 +127,25 @@ def test_lever_persistent_timeout_stops_after_two_attempts(clock):
     assert (result.status, result.reason) == ("failed", "board timeout")
 
 
-def test_workday_budget_paces_listing_and_details_across_tenants(clock):
+def test_workday_budget_paces_listings_across_tenants(clock):
     started = []
 
     def handler(request):
         started.append((clock(), request.method, request.url.host))
-        name = "workday" if request.method == "POST" else "workday_detail"
-        return httpx.Response(200, json=fixture(name))
+        assert request.method == "POST"
+        return httpx.Response(200, json=fixture("workday"))
 
     targets = [board("workday", f"{tenant}/wd1/Careers") for tenant in ("first", "second")]
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         results = sources.refresh_boards(client, targets, workers=1, workday_requests_per_second=4)
     assert started == [
         (0.0, "POST", "first.wd1.myworkdayjobs.com"),
-        (0.25, "GET", "first.wd1.myworkdayjobs.com"),
-        (0.5, "POST", "second.wd1.myworkdayjobs.com"),
-        (0.75, "GET", "second.wd1.myworkdayjobs.com"),
+        (0.25, "POST", "second.wd1.myworkdayjobs.com"),
     ]
     assert [result.status for result in results] == ["complete", "complete"]
 
 
-@pytest.mark.parametrize(("provider", "limit"), [("greenhouse", 8), ("workday", 3)])
+@pytest.mark.parametrize(("provider", "limit"), [("greenhouse", 8), ("workday", 2)])
 def test_per_host_request_cap(provider, limit):
     active = Counter()
     peak = Counter()

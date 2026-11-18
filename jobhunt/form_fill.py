@@ -454,7 +454,7 @@ def _report():
 
 
 def _run(hunt, job_id, url, profile_dir, dry_run, *, headless, observe=None, publish=None):
-    job = hunt.get_job(job_id)
+    job = hunt.get_job(job_id, details=False)
     url = url or _application_url(job)
     if hunt.check_destination(job_id, url)["status"] != "verified":
         report = _report()
@@ -462,6 +462,8 @@ def _run(hunt, job_id, url, profile_dir, dry_run, *, headless, observe=None, pub
         if publish:
             publish(report)
         return report
+    if not headless and job["source"] == "workday" and not job["description"]:
+        job = hunt.get_job(job_id)
     hunt.profile()
     directory = _directory(hunt.home, profile_dir)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)

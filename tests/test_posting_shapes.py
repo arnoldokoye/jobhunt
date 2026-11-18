@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from jobhunt.sources import refresh_boards
+from jobhunt.sources import UNKNOWN_TITLE, load_workday_detail, refresh_boards
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "ats"
 
@@ -66,18 +66,22 @@ def test_workday_posting_uses_detail_title_and_nested_locations(caplog):
     board = {"ats": "workday", "slug": "acme-robotics/wd1/Careers", "company": "Acme Robotics"}
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         [result] = refresh_boards(client, [board], search="robotics")
+        [job] = result.jobs
+        assert job.title == UNKNOWN_TITLE
+        assert job.location == "Austin"
+        loaded = load_workday_detail(client, job)
 
     assert result.status == "partial"
-    [job] = result.jobs
-    assert job.title == "Robotics Intern"
-    assert job.location == "Austin, Dallas"
+    assert loaded.title == "Robotics Intern"
+    assert loaded.location == "Austin, Dallas"
     assert job.url.endswith("/Careers/job/Austin/Robotics-Intern_R2001")
-    assert job.description == ""
-    assert job.posted_at is None
+    assert loaded.description == ""
+    assert loaded.posted_at is None
+    for issue in ("postedOn: expected text", "externalPath: missing Workday job path", "title: missing text"):
+        assert issue in result.reason
+        assert f"workday:acme-robotics/wd1/Careers posting field {issue}" in caplog.text
     for issue in (
-        "postedOn: expected text", "externalPath: missing Workday job path", "title: missing text",
         "jobPostingInfo.jobDescription: expected text",
         "jobPostingInfo.additionalLocations[1].descriptor: expected a location label",
     ):
-        assert issue in result.reason
         assert f"workday:acme-robotics/wd1/Careers posting field {issue}" in caplog.text

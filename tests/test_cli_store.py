@@ -55,7 +55,7 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr("jobhunt.service.httpx.Client", mock_client)
     jobs = run("find", "--boards", str(boards), "--search", "robotics")["jobs"]
-    assert client_calls == [httpx.Limits(max_connections=16, max_keepalive_connections=16)]
+    assert client_calls == [httpx.Limits(max_connections=8, max_keepalive_connections=8)]
     assert [job["company"] for job in jobs] == ["Acme Robotics"]
     job_id = jobs[0]["id"]
     assert run("rank")[0]["id"] == job_id
@@ -276,7 +276,8 @@ def test_cli_find_filters_limits_and_reports_failures(tmp_path, monkeypatch, cap
     assert "1 failed" in output.err
     result = json.loads(output.out)
     assert result["boards"] == {
-        "complete": 1, "filtered": 0, "partial": 0, "failed": 1, "gone": 0, "skipped_gone": 0,
+        "complete": 1, "filtered": 0, "partial": 0, "failed": 1, "gone": 0,
+        "skipped_gone": 0, "skipped_recent": 0,
     }
     assert result["issues"][0]["slug"] == "first"
 

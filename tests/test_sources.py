@@ -1,5 +1,6 @@
 import json
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Barrier
@@ -7,7 +8,10 @@ from threading import Barrier
 import httpx
 import pytest
 
-from jobhunt.sources import board_key, canonical_url, discover, fetch_board, load_boards, refresh_boards
+from jobhunt.sources import (
+    BoardFetchError, board_key, canonical_url, discover, fetch_board, load_boards,
+    load_workday_detail, refresh_boards,
+)
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "ats"
 
@@ -51,7 +55,7 @@ def test_public_board_fixtures(ats, endpoint, url, location):
         assert job.posted_at == "2026-11-16T12:30:00+00:00"
 
 
-def test_workday_page_and_detail():
+def test_workday_builds_listing_then_loads_selected_detail():
     requests = []
     base = "https://acme-robotics.wd1.myworkdayjobs.com/wday/cxs/acme-robotics/Careers"
 
@@ -70,39 +74,49 @@ def test_workday_page_and_detail():
             "company": "Acme Robotics", "ats": "workday", "tenant": "acme-robotics",
             "wd": "wd1", "site": "Careers", "validated": "2026-10-19",
         }, search="robotics engineer")
+        assert requests == [("POST", f"{base}/jobs")]
+        assert job.location == "2 Locations"
+        assert job.description == ""
+        detailed = load_workday_detail(client, job)
+        with pytest.raises(BoardFetchError, match="invalid Workday posting URL"):
+            load_workday_detail(client, replace(job, url=job.url.replace("/job/", "/job/%2e%2e/")))
     assert requests == [
         ("POST", f"{base}/jobs"),
         ("GET", f"{base}/job/Springfield/Robotics-Engineer_R1030"),
     ]
     assert job.url == "https://acme-robotics.wd1.myworkdayjobs.com/Careers/job/Springfield/Robotics-Engineer_R1030"
-    assert job.location == "Springfield, Remote"
-    assert job.description == "Build test rigs."
+    assert detailed.location == "Springfield, Remote"
+    assert detailed.description == "Build test rigs."
+    assert (detailed.id, detailed.url, detailed.posted_at) == (job.id, job.url, job.posted_at)
     assert datetime.fromisoformat(job.posted_at).date() == yesterday
 
 
-def test_workday_paginates_and_skips_unsafe_detail_paths(caplog):
+def workday_page(offset, total, **fields):
+    rows = [
+        {"title": "Robotics Engineer", "externalPath": f"/job/R{i}", **fields}
+        for i in range(offset, min(offset + 20, total))
+    ]
+    return {"total": total, "jobPostings": rows}
+
+
+def test_workday_paginates_and_skips_unsafe_posting_paths(caplog):
     offsets = []
-    detail_paths = []
 
     def handler(request):
-        if request.method == "GET":
-            detail_paths.append(request.url.path)
-            return httpx.Response(404)
+        assert request.method == "POST"
         offset = json.loads(request.content)["offset"]
         offsets.append(offset)
-        payload = fixture("workday")
-        payload["total"] = 21
+        payload = workday_page(offset, 21)
         if offset == 0:
-            payload["jobPostings"].append({"title": "Example", "externalPath": "/job/%2e%2e/details"})
+            payload["jobPostings"][0]["externalPath"] = "/job/%2e%2e/details"
         return httpx.Response(200, json=payload)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        [job] = fetch_board(client, board("workday", "acme-robotics/wd1/Careers"))
+        jobs = fetch_board(client, board("workday", "acme-robotics/wd1/Careers"))
     assert offsets == [0, 20]
-    assert detail_paths == ["/wday/cxs/acme-robotics/Careers/job/Springfield/Robotics-Engineer_R1030"]
-    assert job.description == ""
+    assert len(jobs) == 20
+    assert all(job.description == "" for job in jobs)
     assert "invalid Workday job path" in caplog.text
-    assert "detail unavailable" in caplog.text
 
 
 def test_discover_isolates_failed_board_and_refuses_redirects(caplog):
@@ -174,8 +188,9 @@ def test_adapter_strips_hidden_and_zero_width_posting_text():
     assert job.description == "Build test rigs.\nUseful qualifications."
 
 
-def test_refresh_default_runs_sixteen_boards_across_hosts_and_reports_progress():
-    cohort = Barrier(16)
+@pytest.mark.parametrize("kwargs", [{}, {"workers": 16}])
+def test_refresh_caps_concurrency_at_eight_across_hosts_and_reports_progress(kwargs):
+    cohort = Barrier(8)
     reports = []
 
     def handler(request):
@@ -187,6 +202,7 @@ def test_refresh_default_runs_sixteen_boards_across_hosts_and_reports_progress()
         results = refresh_boards(
             client, targets,
             progress=lambda done, total, result: reports.append((done, total, result.status)),
+            **kwargs,
         )
     assert [result.slug for result in results] == [f"synthetic-{i}" for i in range(16)]
     assert reports == [(i, 16, "complete") for i in range(1, 17)]
@@ -200,9 +216,8 @@ def test_workday_board_timeout_is_cumulative_and_keeps_partial_sightings(monkeyp
         nonlocal now
         requests.append(request)
         now += 1.5
-        if request.method == "POST":
-            return httpx.Response(200, json=fixture("workday"))
-        return httpx.Response(200, json=fixture("workday_detail"))
+        assert request.method == "POST"
+        return httpx.Response(200, json=workday_page(json.loads(request.content)["offset"], 21))
 
     monkeypatch.setattr("jobhunt.sources.monotonic", lambda: now)
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
@@ -212,83 +227,83 @@ def test_workday_board_timeout_is_cumulative_and_keeps_partial_sightings(monkeyp
     assert [req.extensions["timeout"]["read"] for req in requests] == [2, 0.5]
     assert result.status == "partial"
     assert result.reason == "board timeout"
-    [job] = result.jobs
-    assert job.description == ""
+    assert len(result.jobs) == 20
+    assert all(job.description == "" for job in result.jobs)
 
 
-def test_workday_cap_cannot_claim_a_complete_refresh():
+@pytest.mark.parametrize(("favorite", "pages"), [(False, 2), (True, 5)])
+def test_workday_page_caps_report_a_successful_but_filtered_scan(favorite, pages):
     offsets = []
 
     def handler(request):
-        if request.method == "GET":
-            return httpx.Response(200, json=fixture("workday_detail"))
-        offsets.append(json.loads(request.content)["offset"])
-        payload = fixture("workday")
-        payload["total"] = 101
-        return httpx.Response(200, json=payload)
+        assert request.method == "POST"
+        body = json.loads(request.content)
+        assert body["limit"] == 20
+        offset = body["offset"]
+        offsets.append(offset)
+        return httpx.Response(200, json=workday_page(offset, 101))
 
+    target = {**board("workday", "acme-robotics/wd1/Careers"), "favorite": favorite}
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        [result] = refresh_boards(client, [board("workday", "acme-robotics/wd1/Careers")])
-    assert offsets == [0, 20, 40, 60, 80]
-    assert result.status == "partial"
-    assert "cap reached" in result.reason
-    assert len(result.jobs) == 1
+        [result] = refresh_boards(client, [target])
+    assert offsets == list(range(0, pages * 20, 20))
+    assert result.status == "filtered"
+    assert result.reason is None
+    assert len(result.jobs) == pages * 20
 
 
-def test_workday_title_filter_skips_details_for_nonmatching_results():
+@pytest.mark.parametrize(("search", "new_grad", "terms"), [
+    ("design intern", False, ["design intern"]),
+    ("design intern", True, ["design intern", "new grad"]),
+    ("New Grad", True, ["New Grad"]),
+])
+def test_workday_sends_each_server_search_on_every_page(search, new_grad, terms):
     requests = []
 
     def handler(request):
-        requests.append(request)
         assert request.method == "POST"
-        return httpx.Response(200, json=fixture("workday"))
-
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        [result] = refresh_boards(
-            client, [board("workday", "acme-robotics/wd1/Careers")], search="design intern",
-        )
-    assert result.status == "filtered"
-    assert result.jobs == []
-    assert len(requests) == 1
-
-
-def test_workday_freshness_stops_paging_and_skips_unmatched_details():
-    offsets = []
-    details = []
-
-    def posting(title, path, posted_on):
-        return {"title": title, "externalPath": f"/job/{path}", "postedOn": posted_on}
-
-    def handler(request):
-        if request.method == "GET":
-            details.append(request.url.path.rsplit("/", 1)[-1])
-            return httpx.Response(200, json=fixture("workday_detail"))
         body = json.loads(request.content)
-        assert body["searchText"] == ""
         offset = body["offset"]
-        offsets.append(offset)
-        if offset == 0:
-            rows = [
-                posting("Robotics Engineer", "fresh", "Posted Today"),
-                posting("Design Intern", "unmatched", "Posted Today"),
-                posting("Robotics Engineer", "unknown", "Unknown"),
-                *(posting("Robotics Engineer", f"old-{i}", "Posted 10 Days Ago") for i in range(17)),
-            ]
-        else:
-            assert offset == 20
-            rows = [posting("Robotics Engineer", f"old-{i}", "Posted 30+ Days Ago")
-                    for i in range(20, 40)]
-        return httpx.Response(200, json={"total": 60, "jobPostings": rows})
+        requests.append((body["searchText"], offset))
+        return httpx.Response(200, json=workday_page(offset, 21, postedOn="Posted Today"))
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         [result] = refresh_boards(
             client, [board("workday", "acme-robotics/wd1/Careers")],
-            search="robotics", since_hours=48,
+            search=search, new_grad=new_grad, since_hours=48,
         )
-    assert offsets == [0, 20]
-    assert details == ["fresh", "unknown"]
+    assert requests == [(term, offset) for term in terms for offset in (0, 20)]
     assert result.status == "filtered"
-    assert len(result.jobs) == 2
+    assert len(result.jobs) == 21
+    assert all(job.title == "Robotics Engineer" for job in result.jobs)
+
+
+def test_workday_age_filter_preserves_newest_listing_date_and_checks_second_page():
+    def handler(request):
+        assert request.method == "POST"
+        body = json.loads(request.content)
+        assert body["searchText"] == "robotics"
+        offset = body["offset"]
+        label = "Posted 10 Days Ago" if offset == 0 else "Posted Today"
+        return httpx.Response(200, json=workday_page(offset, 21, postedOn=label))
+
+    target = board("workday", "acme-robotics/wd1/Careers")
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        [result] = refresh_boards(client, [target], search="robotics", since_hours=48)
+
+    assert result.status == "filtered"
+    [job] = result.jobs
+    assert job.url.endswith("/job/R20")
+    assert result.newest_posted_at == job.posted_at
+
+    def old_only(request):
+        return httpx.Response(200, json=workday_page(0, 1, postedOn="Posted 10 Days Ago"))
+
+    with httpx.Client(transport=httpx.MockTransport(old_only)) as client:
+        [result] = refresh_boards(client, [target], search="robotics", since_hours=48)
+    assert result.jobs == []
+    ten_days_ago = datetime.now(timezone.utc).date() - timedelta(days=10)
+    assert datetime.fromisoformat(result.newest_posted_at).date() == ten_days_ago
 
 
 def test_search_filters_inline_descriptions_before_normalization():

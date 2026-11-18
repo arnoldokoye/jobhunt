@@ -128,11 +128,13 @@ Use `source .venv/bin/activate` if you prefer invoking `jobhunt` directly. The g
 
 The answer planner accepts a JSON array of fields with `label`, `type`, optional `group_label`, `help_text`, `role`, `field_id`, and `options` entries with `id`, `text`, and `disabled`. Filled choices cite one enabled option ID. GPA, essays, signatures, attestations and consent stay with you.
 
-The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Discovery defaults to 16 workers on one pooled HTTP client, with up to 3 simultaneous requests per Workday host and 8 per other host. Workday also has a catalog-wide budget of 20 requests per second. The default board deadline is 60 seconds for Lever and 15 seconds for other ATSs. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers}` under the `boards` key.
+The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Discovery uses one pooled HTTP client with up to eight workers and at most two simultaneous requests to any Workday host. Workday also has a catalog-wide budget of 20 requests per second. The default board deadline is 60 seconds for Lever and 15 seconds for other ATSs. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers, favorite: true}` under the `boards` key.
 
 Discovery records boards whose initial listings return HTTP 404 locally and skips them on later runs. Use `jobhunt boards --gone` to see their identifiers when pruning a custom catalog.
 
-`find --search "robotics intern" --since-hours 48` filters titles before processing descriptions and fetching Workday details. For Workday, `--since-hours` uses the board’s default listing order and stops after a page whose dates are all outside the window. Day-level labels that overlap the window and unknown dates stay eligible. The age flag applies to Workday. Only complete unfiltered refreshes retire missing postings from the active queue. Ledger history persists.
+`find --search "robotics intern" --since-hours 48` sends the search to Workday on every page and keeps listings in the age window, including overlapping day labels and unknown dates. Workday reads up to two pages of 20 per search, or five for boards marked `favorite: true`. A profile targeting `new grad` adds a second Workday search. Details load when a person opens a posting, ranks with LLM review, tailors a resume, or fills an application. Other ATSs still filter titles locally. Only complete unfiltered refreshes retire missing postings from the active queue. Ledger history persists.
+
+Workday records the last successful scan and newest observed posting date for each board and search scope. The same search reuses its saved results for six hours by default. Use `--refresh-hours N` to change this window, `--refresh-hours 0` to disable it, or `--full` to refresh eligible boards this time. These options also apply to `find_jobs` in MCP.
 
 `jobhunt queue` shows up to 50 entries and prints the full count. Use `jobhunt queue --limit N` to change how many entries it displays.
 
@@ -144,14 +146,16 @@ Run `.venv/bin/python scripts/benchmark_discovery.py` for the synthetic offline 
 
 ## Tailor a resume
 
-Put `resume.md` in the jobhunt home directory or set `resume.source` in your profile to a path relative to that directory or an absolute path. Start with your name on a `# Name` line and plain contact lines with at least an email address or phone number. Use unique `## Section` headings, including `## Education` with its contents. Use one line per bullet and keep each ID unique and stable, for example `- [b12] Built a Python test runner.` Role headings and other non-bullet lines are preserved. [Synthetic resume example](examples/resume.example.md)
+Import a PDF, DOCX or UTF-8 text file with `jobhunt import-resume PATH` or the MCP tool `import_resume`. Confirm the preview to save `resume.md` in the jobhunt home directory. Imports extract text locally and label bullets. Review any text under `## Unsorted` and fix the sections before tailoring. Scanned PDFs need a text layer or a text copy. In noninteractive CLI use, rerun with the preview’s `--confirm-token` to save it. Text shown in chat can be processed by your chat provider.
+
+You can also write `resume.md` yourself or set a custom source with `resume.source` in your profile. Start with your name on a `# Name` line and at least an email address or phone number below it. Use unique `## Section` headings, including `## Education` with its contents. Keep each bullet ID unique and stable. [Synthetic resume example](examples/resume.example.md)
 
 ```sh
 .venv/bin/jobhunt --home .jobhunt tailor JOB_ID
 .venv/bin/jobhunt --home .jobhunt tailor JOB_ID --out .jobhunt/drafts
 ```
 
-Tailoring defaults to local rules and writes `tailored_resume.md`, `tailored_resume.html` and `tailor_report.md` under `.jobhunt/tailored/JOB_ID` when using that home. Open the HTML file in a browser and print it to PDF. If Tectonic is on PATH, jobhunt also writes LaTeX and attempts to compile a PDF with cached resources. Each run replaces the previous draft bundle in that output directory. Review the report for each bullet's source, keyword coverage and every rejected edit. Keyword statuses are `covered` for wording in the checked draft, `missing` for supported wording left out and `skipped-as-unsupported` for wording without evidence.
+Tailoring defaults to local rules and writes `tailored_resume.md`, `tailored_resume.html` and `tailor_report.md` under `.jobhunt/tailored/JOB_ID` when using that home. Jobhunt uses its local Chromium to render `tailored_resume.pdf`. If Tectonic is on PATH, jobhunt also writes LaTeX and can use cached resources to compile a PDF when Chromium cannot. The HTML draft is available for review if PDF generation fails. Each run replaces the previous draft bundle in that output directory. Review the report for each bullet's source, keyword coverage and every rejected edit. Keyword statuses are `covered` for wording in the checked draft, `missing` for supported wording left out and `skipped-as-unsupported` for wording without evidence.
 
 `tailor JOB_ID --backend claude` or `--backend codex` explicitly opts in to model edit proposals. The checker accepts source-grounded edits using supported wording and retains the source bullet when a proposed rewrite fails. Review eligibility and the finished draft before you use it. The MCP tool is `tailor_resume`.
 

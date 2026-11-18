@@ -1,5 +1,7 @@
 """Operations shared by the command line and the local MCP server."""
 
+import json
+import math
 import os
 import re
 import shutil
@@ -7,6 +9,7 @@ import sqlite3
 import sys
 import tempfile
 from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 
@@ -16,12 +19,16 @@ import yaml
 from jobhunt.answers import plan_answers
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 from jobhunt.rank import rank_job
-from jobhunt.sources import DEFAULT_WORKERS, Job, board_key, load_boards, refresh_boards
+from jobhunt.sources import (
+    DEFAULT_WORKERS, MAX_WORKERS, BoardFetchError, Job, board_key, load_boards,
+    load_workday_detail, refresh_boards,
+)
 from jobhunt.sources.urls import verify_destination
 from jobhunt.store import DEFAULT_QUEUE_LIMIT, Store
 
 
-_BOARD_OUTCOMES = ("complete", "filtered", "partial", "failed", "gone", "skipped_gone")
+DEFAULT_REFRESH_HOURS = 6
+_BOARD_OUTCOMES = ("complete", "filtered", "partial", "failed", "gone", "skipped_gone", "skipped_recent")
 
 
 class JobHunt:
@@ -91,6 +98,7 @@ class JobHunt:
     def find_jobs(
         self, search="", boards_path=None, *, ats=None, limit_boards=None,
         workers=DEFAULT_WORKERS, board_timeout=None, since_hours=None, progress=None,
+        refresh_hours=DEFAULT_REFRESH_HOURS, full=False,
     ):
         store = self.database()
         boards = [board for board in load_boards(boards_path) if ats is None or board["ats"] == ats]
@@ -98,6 +106,23 @@ class JobHunt:
             raise ValueError("No boards match the selection")
         if type(workers) is not int or workers < 1:
             raise ValueError("Workers must be a positive integer")
+        if (isinstance(refresh_hours, bool) or not isinstance(refresh_hours, (int, float))
+                or not math.isfinite(refresh_hours) or refresh_hours < 0):
+            raise ValueError("Refresh hours must be a nonnegative number")
+        now = datetime.now(timezone.utc)
+        try:
+            recent_since = (now - timedelta(hours=refresh_hours)).isoformat() if refresh_hours else None
+        except OverflowError as exc:
+            raise ValueError("Refresh hours is outside the supported range") from exc
+        cutoff = None
+        if since_hours is not None:
+            if type(since_hours) is not int or since_hours < 1:
+                raise ValueError("Since hours must be a positive integer")
+            try:
+                cutoff = now - timedelta(hours=since_hours)
+            except OverflowError as exc:
+                raise ValueError("Since hours is outside the supported range") from exc
+        workers = min(workers, MAX_WORKERS)
         outcomes = dict.fromkeys(_BOARD_OUTCOMES, 0)
         gone = {(row["ats"], row["slug"]) for row in store.gone_boards()}
         active_boards = []
@@ -110,14 +135,43 @@ class JobHunt:
             if limit_boards < 1:
                 raise ValueError("Board limit must be positive")
             active_boards = active_boards[:limit_boards]
-        limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
-        with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
-            refreshes = refresh_boards(
-                client, active_boards, search=search, workers=workers,
-                board_timeout=board_timeout, since_hours=since_hours, progress=progress,
-            )
-        store.save_refreshes(refreshes)
+        has_workday = any(board["ats"] == "workday" for board in active_boards)
+        new_grad = has_workday and self.profile_path.is_file() and any(
+            level.strip().casefold() == "new grad"
+            for level in (self.profile().get("preferences") or {}).get("levels") or []
+        )
+        workday_scopes = {}
+        cached = store.recent_workday_scans(recent_since) if has_workday and recent_since and not full else {}
+        scan_boards = []
         jobs = {}
+
+        def add_job(job):
+            item = asdict(job)
+            del item["description"]
+            jobs.setdefault(job.id, item)
+
+        for board in active_boards:
+            provider, slug = board_key(board)
+            if provider == "workday":
+                scope = json.dumps([search.strip(), new_grad, since_hours, bool(board.get("favorite"))])
+                workday_scopes[slug] = scope
+                if (slug, scope) in cached:
+                    outcomes["skipped_recent"] += 1
+                    for job in cached[slug, scope]:
+                        if cutoff and job.posted_at and datetime.fromisoformat(job.posted_at) + timedelta(days=1) <= cutoff:
+                            continue
+                        add_job(job)
+                    continue
+            scan_boards.append(board)
+        limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
+        refreshes = []
+        if scan_boards:
+            with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
+                refreshes = refresh_boards(
+                    client, scan_boards, search=search, workers=workers, new_grad=new_grad,
+                    board_timeout=board_timeout, since_hours=since_hours, progress=progress,
+                )
+        store.save_refreshes(refreshes, workday_scopes=workday_scopes)
         issues = []
         for refresh in refreshes:
             outcomes[refresh.status] += 1
@@ -127,9 +181,7 @@ class JobHunt:
                     "reason": refresh.reason,
                 })
             for job in refresh.jobs:
-                item = asdict(job)
-                del item["description"]
-                jobs.setdefault(job.id, item)
+                add_job(job)
         return {"jobs": list(jobs.values()), "boards": outcomes, "issues": issues}
 
     def gone_boards(self):
@@ -139,9 +191,12 @@ class JobHunt:
         store = self.database()
         profile = self.profile()
         postings = store.jobs() if job_id is None else [store.get_job(job_id)]
+        review = profile.get("llm_review")
         ranked = []
         for posting in postings:
-            result = rank_job(Job(**posting), profile, review=profile.get("llm_review"))
+            if review:
+                posting = self._with_workday_detail(store, posting)
+            result = rank_job(Job(**posting), profile, review=review)
             store.save_score(posting, result)
             ranked.append({"id": posting["id"], **result})
         return ranked
@@ -156,8 +211,39 @@ class JobHunt:
             "total": total,
         }
 
-    def get_job(self, job_id):
-        return self.database().get_job(job_id)
+    def get_job(self, job_id, *, details=True):
+        store = self.database()
+        posting = store.get_job(job_id)
+        return self._with_workday_detail(store, posting) if details else posting
+
+    def _with_workday_detail(self, store, posting):
+        if posting["source"] != "workday" or posting["description"]:
+            return posting
+        original = Job(**posting)
+        try:
+            with httpx.Client(timeout=12.0, trust_env=False) as client:
+                detail = load_workday_detail(client, original)
+        except (BoardFetchError, httpx.HTTPError):
+            return posting
+        return store.save_workday_detail(original, detail)
+
+    def import_resume(self, path, *, confirm_token=None):
+        from jobhunt.tailor.importer import import_resume
+
+        target = self.home / "resume.md"
+        result = import_resume(path, target, confirm_token=confirm_token)
+        if result["status"] == "preview" and self.profile_path.is_file():
+            try:
+                source = self._resume_source(self.profile()).resolve()
+            except (ValueError, OSError, RuntimeError):
+                pass
+            else:
+                if source != target:
+                    result["warnings"].append(
+                        "Your profile specifies a different tailoring source. "
+                        "Clear resume.source in your profile to tailor from this import."
+                    )
+        return result
 
     def tailor_resume(self, job_id, out=None, *, backend=None):
         from jobhunt.tailor import tailor_resume
@@ -182,17 +268,17 @@ class JobHunt:
 
     def fill_form(self, job_id, *, url=None, profile_dir=None, dry_run=False, _headless=False, _observe=None):
         # Resolve the selected job before starting the browser worker.
-        self.get_job(job_id)
+        self.get_job(job_id, details=False)
         from jobhunt.form_fill import fill_form
 
         return fill_form(self, job_id, url=url, profile_dir=profile_dir, dry_run=dry_run,
                          headless=_headless, observe=_observe)
 
     def check_destination(self, job_id, url):
-        return verify_destination(self.get_job(job_id), url)
+        return verify_destination(self.get_job(job_id, details=False), url)
 
     def plan_answers(self, fields, job_id=None):
-        employer = self.get_job(job_id)["company"] if job_id is not None else None
+        employer = self.get_job(job_id, details=False)["company"] if job_id is not None else None
         return plan_answers(fields, self.profile(), employer=employer)
 
     def log_applied(self, job_id, confirmed, at=None):
@@ -273,8 +359,8 @@ class JobHunt:
         except (ValueError, OSError):
             report["resume_source"] = {
                 "ok": False,
-                "fix": "Save your resume as resume.md in your jobhunt folder using examples/resume.example.md "
-                       "as a template, or give its Markdown file path during profile setup.",
+                "fix": "Ask jobhunt to import your resume from a PDF, DOCX or TXT file, "
+                       "then review the preview before saving.",
             }
         else:
             report["resume_source"] = {"ok": True}

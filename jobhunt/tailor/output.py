@@ -1,4 +1,4 @@
-"""Render checked resume text locally as Markdown, HTML and optional LaTeX."""
+"""Render checked resume text locally as Markdown, HTML, PDF and optional LaTeX."""
 
 from html import escape
 import os
@@ -6,7 +6,10 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+
+from playwright.sync_api import Error, sync_playwright
 
 
 _FILENAMES = {
@@ -164,6 +167,29 @@ def _compile_latex(binary, staged, tex_path, pdf_path):
         return False
 
 
+def _render_pdf(html, path):
+    try:
+        with sync_playwright() as playwright:
+            args = ["--single-process", "--disable-gpu", "--in-process-gpu"] if sys.platform == "darwin" else []
+            browser = playwright.chromium.launch(headless=True, args=args, timeout=10_000)
+            try:
+                context = browser.new_context(offline=True, java_script_enabled=False, service_workers="block")
+                page = context.new_page()
+                page.set_content(html, timeout=10_000)
+                contents = page.pdf(
+                    format="Letter",
+                    margin={side: "0.65in" for side in ("top", "right", "bottom", "left")},
+                )
+            finally:
+                browser.close()
+        if contents.startswith(b"%PDF-"):
+            path.write_bytes(contents)
+            return True
+    except (Error, OSError):
+        pass
+    return False
+
+
 def _publish(staging, paths, available):
     # Use a short cross-process lock while updating a shared output directory.
     # Preparing artifacts (including TeX compilation) can happen concurrently.
@@ -208,15 +234,20 @@ def write_outputs(source_path, output_dir, source, current, keywords, warnings, 
             "html": _html(current),
         }
         available = [*files, "report"]
+        pdf = staging / _FILENAMES["pdf"]
+        has_pdf = _render_pdf(files["html"], pdf)
         if binary := shutil.which("tectonic"):
             tex = staging / _FILENAMES["tex"]
-            pdf = staging / _FILENAMES["pdf"]
             tex.write_text(_latex(current), encoding="utf-8")
             available.append("tex")
-            if _compile_latex(binary, staging, tex, pdf):
-                available.append("pdf")
-            else:
-                warnings.append("Tectonic could not compile offline. Print the HTML to PDF in a browser.")
+            if not has_pdf:
+                has_pdf = _compile_latex(binary, staging, tex, pdf)
+                if not has_pdf:
+                    warnings.append("Tectonic could not compile offline.")
+        if has_pdf:
+            available.append("pdf")
+        else:
+            warnings.append("PDF generation was unavailable. Open the HTML draft to review your resume.")
         files["report"] = _report(source, current, keywords, warnings, rejections)
         for kind, contents in files.items():
             (staging / _FILENAMES[kind]).write_text(contents, encoding="utf-8")
