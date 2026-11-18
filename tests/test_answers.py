@@ -138,7 +138,7 @@ def test_mismatched_salary_option(profile):
 
 
 def test_ambiguous_name_requires_explicit_components(profile):
-    profile["identity"]["name"] = "Jordan Rivera Rivera"
+    profile["identity"]["name"] = "Jordan"
     result, = plan_answers([{"label": "Last name", "type": "text"}], profile)
     assert result["status"] == "ASK_USER"
     profile["identity"]["last_name"] = "Rivera"

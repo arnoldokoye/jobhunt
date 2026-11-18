@@ -91,7 +91,7 @@ def _command(binary, backend):
         ]
     return [
         executable, "--ask-for-approval", "never", "exec",
-        "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+        "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
         "-c", "mcp_servers={}", "-c", 'web_search="disabled"',
         "-c", "features.shell_tool=false", "-c", "features.unified_exec=false",
         "-c", 'default_permissions="jobhunt_review"',

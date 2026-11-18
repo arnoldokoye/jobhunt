@@ -18,7 +18,7 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="Create the profile and local database")
     find = commands.add_parser("find", help="Fetch public ATS postings")
-    find.add_argument("--search", default="", help="Filter postings by title or company")
+    find.add_argument("--search", default="", help="Filter postings by title")
     find.add_argument("--boards", type=Path, help="Use a custom public-board YAML file")
     rank = commands.add_parser("rank", help="Rank stored postings")
     rank.add_argument("job_id", nargs="?")

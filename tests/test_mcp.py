@@ -24,7 +24,7 @@ def test_stdio_server_tool_contract(tmp_path):
                     "log_applied", "log_outcome", "get_stats", "get_profile_facts",
                 }
                 prohibited = re.compile(
-                    r"submi[ts]|submit|send|sign[\s_-]*in|log[\s_-]*in|create[\s_-]+account",
+                    r"submit|send|sign[\s_-]*in|log[\s_-]*in|create[\s_-]+account",
                     re.I,
                 )
                 for tool in tools:

@@ -59,7 +59,7 @@ jobhunt stats
 
 `answers` accepts a JSON array such as `[{"label":"Full name","type":"text","options":[]}]`. Each planned answer cites its profile field. Uncertain questions and sensitive classes such as essays, GPA, signatures, attestations and consent stay with you. For development, install with `pip install -e '.[dev]'` and run `pytest -q`.
 
-The bundled list contains public Greenhouse, Lever and Ashby boards. Use `jobhunt find --boards PATH` to select a smaller list or configure a Workday CXS board with an entry such as `{ats: workday, company: Acme Robotics, slug: acme/wd1/Careers}` inside the list. Discovery fetches current board listings and adds or refreshes local postings. Verify availability before filling a stored job.
+The bundled list contains public Greenhouse, Lever and Ashby boards. Use `jobhunt find --boards PATH` to select a smaller list or configure a Workday CXS board with an entry such as `{ats: workday, company: Acme Robotics, slug: acme/wd1/Careers}` under the `boards:` key. Discovery fetches current board listings and adds or refreshes local postings. Verify availability before filling a stored job. Run `jobhunt rank` again after changing your profile.
 
 ## Privacy
 
