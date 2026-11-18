@@ -9,7 +9,7 @@ from itertools import groupby
 import re
 from urllib.parse import unquote, urlsplit
 
-from jobhunt.sources import canonical_url
+from jobhunt.sources import UNKNOWN_TITLE, canonical_url
 
 STATUSES = ("oa", "phone_screen", "interview", "offer", "rejected", "ghosted")
 CALLBACKS = {"oa", "phone_screen", "interview", "offer"}
@@ -21,8 +21,18 @@ OUTREACH_KINDS = (
 _OUTBOUND_OUTREACH = {"invite", "invite_note", "message", "email", "follow_up"}
 _ENDED_OUTREACH = {"routed", "referred", "closed"}
 _OUTREACH_PRIORITY = {"answer": 0, "follow_up": 1, "close": 2}
+DEFAULT_QUEUE_LIMIT = 50
 
-SCHEMA = """
+_BOARD_REFRESHES_SCHEMA = """CREATE TABLE IF NOT EXISTS board_refreshes (
+    ats TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('complete','filtered','partial','failed','gone')),
+    reason TEXT,
+    PRIMARY KEY (ats, slug)
+);"""
+
+SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY,
     source TEXT NOT NULL,
@@ -34,14 +44,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     posted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_url ON jobs(url);
-CREATE TABLE IF NOT EXISTS board_refreshes (
-    ats TEXT NOT NULL,
-    slug TEXT NOT NULL,
-    started_at TEXT NOT NULL,
-    status TEXT NOT NULL CHECK(status IN ('complete','filtered','partial','failed')),
-    reason TEXT,
-    PRIMARY KEY (ats, slug)
-);
+{_BOARD_REFRESHES_SCHEMA}
 CREATE TABLE IF NOT EXISTS board_jobs (
     ats TEXT NOT NULL,
     slug TEXT NOT NULL,
@@ -124,6 +127,11 @@ def _missing_outreach_columns(conn):
                 yield table, name, definition
 
 
+def _board_refresh_needs_upgrade(conn):
+    schema = conn.execute("SELECT sql FROM sqlite_master WHERE name='board_refreshes'").fetchone()[0]
+    return "'gone'" not in schema
+
+
 def _outreach_state(events, now):
     """Derive the current thread state from dated events through the requested time."""
     state = None
@@ -156,12 +164,16 @@ def _outreach_state(events, now):
     return None
 
 
-def _save_job(conn, job, *, preserve_description=False):
+def _save_job(conn, job, *, preserve_unknown_fields=False):
     previous = conn.execute("SELECT * FROM jobs WHERE id = ?", (job.id,)).fetchone()
     values = asdict(job)
     if previous is not None:
-        if preserve_description and not values["description"]:
-            values["description"] = previous["description"]
+        if preserve_unknown_fields:
+            if values["title"] == UNKNOWN_TITLE:
+                values["title"] = previous["title"]
+            for field in ("description", "location", "posted_at"):
+                if not values[field]:
+                    values[field] = previous[field]
         if dict(previous) == values:
             return
         conn.execute("DELETE FROM scores WHERE job_id = ?", (job.id,))
@@ -209,8 +221,16 @@ class Store:
     def initialize(self):
         with self.connect() as conn:
             conn.executescript(SCHEMA)
-            if list(_missing_outreach_columns(conn)):
+            if _board_refresh_needs_upgrade(conn) or list(_missing_outreach_columns(conn)):
                 conn.execute("BEGIN IMMEDIATE")
+                if _board_refresh_needs_upgrade(conn):
+                    conn.execute("ALTER TABLE board_refreshes RENAME TO board_refreshes_old")
+                    conn.execute(_BOARD_REFRESHES_SCHEMA)
+                    conn.execute("""INSERT INTO board_refreshes (ats,slug,started_at,status,reason)
+                        SELECT ats,slug,started_at,
+                            CASE WHEN status='failed' AND reason='HTTP 404' THEN 'gone' ELSE status END,
+                            reason FROM board_refreshes_old""")
+                    conn.execute("DROP TABLE board_refreshes_old")
                 for table, name, definition in list(_missing_outreach_columns(conn)):
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
@@ -253,7 +273,7 @@ class Store:
                     continue
                 for job in result.jobs:
                     if job.id not in saved:
-                        _save_job(conn, job, preserve_description=result.status == "partial")
+                        _save_job(conn, job, preserve_unknown_fields=result.status == "partial")
                         saved.add(job.id)
                     conn.execute(
                         """INSERT INTO board_jobs (ats,slug,job_id,last_seen) VALUES (?,?,?,?)
@@ -267,6 +287,12 @@ class Store:
                         AND active=1 AND (last_seen IS NULL OR last_seen < ?)""",
                         (*key, result.started_at),
                     )
+
+    def gone_boards(self):
+        with self.connect() as conn:
+            return [dict(row) for row in conn.execute(
+                "SELECT * FROM board_refreshes WHERE status='gone' ORDER BY ats, slug"
+            )]
 
     def jobs(self):
         with self.connect() as conn:
@@ -288,14 +314,18 @@ class Store:
                 (job["id"], result["score"], json.dumps(result)),
             )
 
-    def queue(self, limit=20, *, recent=False):
+    def queue(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False):
+        return self.queue_page(limit, recent=recent)[0]
+
+    def queue_page(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False):
         if limit < 1:
             raise ValueError("Queue limit must be positive")
         ranking_filter = "" if recent else "AND json_array_length(s.details, '$.vetoes') = 0"
         order = "" if recent else "s.score DESC,"
         with self.connect() as conn:
             rows = conn.execute(
-                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,s.details
+                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,s.details,
+                    COUNT(*) OVER () AS total
                 FROM jobs j LEFT JOIN scores s ON j.id=s.job_id
                 WHERE NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id)
                     AND (NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)
@@ -307,11 +337,12 @@ class Store:
         output = []
         for row in rows:
             item = dict(row)
+            del item["total"]
             details = item.pop("details")
             if not recent and details is not None:
                 item["ranking"] = json.loads(details)
             output.append(item)
-        return output
+        return output, rows[0]["total"] if rows else 0
 
     def log_applied(self, job_id, confirmed, at=None):
         if confirmed is not True:

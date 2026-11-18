@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from jobhunt.service import JobHunt
 from jobhunt.sources import DEFAULT_WORKERS
+from jobhunt.store import DEFAULT_QUEUE_LIMIT
 from jobhunt.untrusted import wrap_text
 
 
@@ -58,7 +59,7 @@ def create_server(app: JobHunt) -> FastMCP:
         ats: Literal["greenhouse", "lever", "ashby", "workday"] | None = None,
         limit_boards: int | None = None,
         workers: int = DEFAULT_WORKERS,
-        board_timeout: float = 15.0,
+        board_timeout: float | None = None,
         since_hours: int | None = None,
     ) -> dict[str, Any]:
         """Discover and cache public ATS postings. jobhunt never submits."""
@@ -103,7 +104,7 @@ def create_server(app: JobHunt) -> FastMCP:
         return _wrap_external(app.outreach_due(at), {"name", "company", "text"}, "contact ledger")
 
     @server.tool()
-    def get_queue(limit: int = 20) -> dict[str, Any]:
+    def get_queue(limit: int = DEFAULT_QUEUE_LIMIT) -> dict[str, Any]:
         """Read the ranked queue of eligible postings. jobhunt never submits."""
         return _wrap_external(app.get_queue(limit), _POSTING_TEXT, "public ATS posting")
 

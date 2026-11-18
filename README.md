@@ -128,11 +128,19 @@ Use `source .venv/bin/activate` if you prefer invoking `jobhunt` directly. The g
 
 The answer planner accepts a JSON array of fields with `label`, `type`, optional `group_label`, `help_text`, `role`, `field_id`, and `options` entries with `id`, `text`, and `disabled`. Filled choices cite one enabled option ID. GPA, essays, signatures, attestations and consent stay with you.
 
-The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Discovery defaults to 16 workers on one pooled HTTP client and a 15-second per-board deadline. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers}` under the `boards` key.
+The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Discovery defaults to 16 workers on one pooled HTTP client, with up to 3 simultaneous requests per Workday host and 8 per other host. Workday also has a catalog-wide budget of 20 requests per second. The default board deadline is 60 seconds for Lever and 15 seconds for other ATSs. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers}` under the `boards` key.
+
+Discovery records boards whose initial listings return HTTP 404 locally and skips them on later runs. Use `jobhunt boards --gone` to see their identifiers when pruning a custom catalog.
 
 `find --search "robotics intern" --since-hours 48` filters titles before processing descriptions and fetching Workday details. For Workday, `--since-hours` uses the board’s default listing order and stops after a page whose dates are all outside the window. Day-level labels that overlap the window and unknown dates stay eligible. The age flag applies to Workday. Only complete unfiltered refreshes retire missing postings from the active queue. Ledger history persists.
 
+`jobhunt queue` shows up to 50 entries and prints the full count. Use `jobhunt queue --limit N` to change how many entries it displays.
+
 Ranking puts AI-directed text in `warnings`. When a posting has a known location outside every entry in `preferences.locations`, it earns zero location points. Set `preferences.locations_strict: true` to veto that posting. Include `Remote` in the list to accept postings labeled as remote. Run `rank` to refresh saved scores and warnings after upgrading.
+
+### Discovery benchmark
+
+Run `.venv/bin/python scripts/benchmark_discovery.py` for the synthetic offline benchmark. To measure the full public catalog with the search `intern`, explicitly run `.venv/bin/python scripts/benchmark_discovery.py --live` outside CI. The live benchmark reports elapsed time and ok, partial, and failed board counts for each ATS. The target is under 10 minutes with fewer than 2% of catalog boards failing with HTTP 429 or 503 after retries. Partial boards that hit either code are reported separately.
 
 ## Tailor a resume
 

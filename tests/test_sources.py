@@ -87,7 +87,7 @@ def test_workday_paginates_and_skips_unsafe_detail_paths(caplog):
     def handler(request):
         if request.method == "GET":
             detail_paths.append(request.url.path)
-            return httpx.Response(503)
+            return httpx.Response(404)
         offset = json.loads(request.content)["offset"]
         offsets.append(offset)
         payload = fixture("workday")
@@ -174,7 +174,7 @@ def test_adapter_strips_hidden_and_zero_width_posting_text():
     assert job.description == "Build test rigs.\nUseful qualifications."
 
 
-def test_refresh_default_runs_sixteen_boards_and_reports_progress():
+def test_refresh_default_runs_sixteen_boards_across_hosts_and_reports_progress():
     cohort = Barrier(16)
     reports = []
 
@@ -182,9 +182,10 @@ def test_refresh_default_runs_sixteen_boards_and_reports_progress():
         cohort.wait(timeout=5)
         return httpx.Response(200, json={"jobs": []})
 
+    targets = [board("greenhouse" if i % 2 else "ashby", f"synthetic-{i}") for i in range(16)]
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         results = refresh_boards(
-            client, [board("greenhouse", f"synthetic-{index}") for index in range(16)],
+            client, targets,
             progress=lambda done, total, result: reports.append((done, total, result.status)),
         )
     assert [result.slug for result in results] == [f"synthetic-{i}" for i in range(16)]

@@ -12,6 +12,8 @@ from jobhunt.cli import main
 from jobhunt.service import JobHunt
 from jobhunt.sources import Job
 
+ATS_FIXTURES = Path(__file__).parent / "fixtures" / "ats"
+
 
 def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
     home = tmp_path / "jobhunt"
@@ -62,7 +64,9 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
     fields.write_text(json.dumps([{"label": "Full name", "type": "text", "options": []}]))
     assert run("answers", str(fields))[0]["answer"] == "Jordan Rivera"
     assert run("applied", job_id, "--confirmed", "--at", "2026-01-01")["job_id"] == job_id
-    assert run("queue")["jobs"] == []
+    queue = run("queue")
+    assert queue["jobs"] == []
+    assert queue["total"] == 0
     assert run("outcome", job_id, "oa", "--at", "2026-01-02")["status"] == "oa"
     assert run("stats")["callbacks"] == 1
 
@@ -234,6 +238,7 @@ def test_queue_recent_until_preferences_are_ready(tmp_path):
     app.rank_jobs()
     queue = app.get_queue()
     assert queue["heading"] == "Ranked postings"
+    assert queue["total"] == 2
     assert [row["id"] for row in queue["jobs"]] == ["old", "new"]
     assert queue["jobs"][0]["ranking"]["score"] > queue["jobs"][1]["ranking"]["score"]
     assert queue["jobs"][0]["ranking"]["reasons"]
@@ -257,7 +262,7 @@ def test_cli_find_filters_limits_and_reports_failures(tmp_path, monkeypatch, cap
         slug = req.url.path.split("/")[-2]
         calls.append(slug)
         if slug == "first":
-            return httpx.Response(503)
+            return httpx.Response(500)
         return httpx.Response(200, json={"jobs": []})
 
     monkeypatch.setattr("jobhunt.service.httpx.Client", lambda **kwargs: real_client(
@@ -270,5 +275,93 @@ def test_cli_find_filters_limits_and_reports_failures(tmp_path, monkeypatch, cap
     assert "Boards refreshed: 2/2" in output.err
     assert "1 failed" in output.err
     result = json.loads(output.out)
-    assert result["boards"] == {"complete": 1, "filtered": 0, "partial": 0, "failed": 1}
+    assert result["boards"] == {
+        "complete": 1, "filtered": 0, "partial": 0, "failed": 1, "gone": 0, "skipped_gone": 0,
+    }
     assert result["issues"][0]["slug"] == "first"
+
+
+def test_cli_gone_boards_are_reported_and_skipped_before_the_limit(tmp_path, monkeypatch, capsys):
+    JobHunt(tmp_path).init()
+    catalog = tmp_path / "boards.yaml"
+    original = """boards:
+- {ats: ashby, company: Old Ashby, slug: closed}
+- {ats: greenhouse, company: Old Greenhouse, slug: closed}
+- {ats: lever, company: Old Lever, slug: closed}
+- {ats: greenhouse, company: Acme Robotics, slug: acme-robotics}
+"""
+    catalog.write_text(original)
+    dead = json.loads((ATS_FIXTURES / "gone_responses.json").read_text())
+    active = json.loads((ATS_FIXTURES / "greenhouse.json").read_text())
+    hosts = {"api.ashbyhq.com": "ashby", "boards-api.greenhouse.io": "greenhouse", "api.lever.co": "lever"}
+    calls = []
+    real_client = httpx.Client
+
+    def respond(request):
+        provider = hosts[request.url.host]
+        slug = request.url.path.split("/")[-2 if provider == "greenhouse" else -1]
+        calls.append((provider, slug))
+        if slug == "closed":
+            return httpx.Response(**dead[provider])
+        assert (provider, slug) == ("greenhouse", "acme-robotics")
+        return httpx.Response(200, json=active)
+
+    monkeypatch.setattr("jobhunt.service.httpx.Client", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(respond), **kwargs,
+    ))
+
+    def run(*args):
+        assert main(["--home", str(tmp_path), *args]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    found = run("find", "--boards", str(catalog))
+    assert found["boards"]["gone"] == 3
+    assert found["boards"]["failed"] == 0
+    assert [issue["reason"] for issue in found["issues"]] == ["HTTP 404"] * 3
+    assert sorted(calls) == [("ashby", "closed"), ("greenhouse", "acme-robotics"),
+                             ("greenhouse", "closed"), ("lever", "closed")]
+    gone = run("boards", "--gone")
+    assert [(row["ats"], row["slug"], row["status"]) for row in gone] == [
+        (provider, "closed", "gone") for provider in sorted(dead)
+    ]
+    assert all(row["reason"] == "HTTP 404" for row in gone)
+
+    calls.clear()
+    found = run("find", "--boards", str(catalog), "--limit-boards", "1")
+    assert found["boards"]["skipped_gone"] == 3
+    assert found["boards"]["gone"] == 0
+    assert found["boards"]["complete"] == 1
+    assert calls == [("greenhouse", "acme-robotics")]
+    calls.clear()
+    assert run("find", "--boards", str(catalog), "--ats", "ashby")["boards"]["skipped_gone"] == 1
+    assert calls == []
+    assert catalog.read_text() == original
+
+
+def test_cli_queue_reports_filtered_total_before_limiting_fixture_postings(tmp_path, monkeypatch, capsys):
+    app = JobHunt(tmp_path)
+    app.init()
+    catalog = tmp_path / "boards.yaml"
+    catalog.write_text("boards: [{ats: greenhouse, company: Acme Robotics, slug: acme-robotics}]")
+    [posting] = json.loads((ATS_FIXTURES / "greenhouse.json").read_text())["jobs"]
+    rows = [
+        {**posting, "id": index, "absolute_url": f"https://boards.greenhouse.io/acme-robotics/jobs/{index}"}
+        for index in range(1, 56)
+    ]
+    real_client = httpx.Client
+    monkeypatch.setattr("jobhunt.service.httpx.Client", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"jobs": rows})), **kwargs,
+    ))
+
+    def run(*args):
+        assert main(["--home", str(tmp_path), *args]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    found = run("find", "--boards", str(catalog))["jobs"]
+    app.log_applied(found[0]["id"], True)
+    page = run("queue")
+    expanded = run("queue", "--limit", "60")
+    assert page["total"] == expanded["total"] == 54
+    assert len(page["jobs"]) == 50
+    assert len(expanded["jobs"]) == 54
+    assert page["jobs"] == expanded["jobs"][:50]

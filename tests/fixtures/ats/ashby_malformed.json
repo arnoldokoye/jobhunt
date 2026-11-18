@@ -1,0 +1,31 @@
+{
+  "jobs": [
+    {
+      "id": "8a9b90d3-4cc3-4598-b850-cd66202a80e2",
+      "title": "Robotics Intern",
+      "jobUrl": "https://jobs.ashbyhq.com/acme-robotics/8a9b90d3-4cc3-4598-b850-cd66202a80e2",
+      "location": {"address": {"postalAddress": {"addressLocality": "Brooklyn", "addressRegion": "NY"}}},
+      "secondaryLocations": [
+        {"location": {"name": "Boston"}},
+        {"location": 7},
+        {"location": null, "address": {"postalAddress": {"addressLocality": "Chicago"}}}
+      ],
+      "department": null,
+      "team": null,
+      "compensation": {"compensationTierSummary": "$30 per hour", "summaryComponents": []},
+      "descriptionHtml": {"html": "<p>Outdated copy.</p>"},
+      "descriptionPlain": "Build test rigs.",
+      "workplaceType": "Remote"
+    },
+    {
+      "title": null,
+      "jobUrl": null,
+      "applyUrl": "https://jobs.ashbyhq.com/acme-robotics/1287/application",
+      "department": null,
+      "location": null,
+      "secondaryLocations": null,
+      "compensation": null
+    },
+    {"isListed": false, "title": 5, "jobUrl": {}}
+  ]
+}

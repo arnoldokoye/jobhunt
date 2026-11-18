@@ -10,7 +10,7 @@ import httpx
 
 from jobhunt.service import JobHunt
 from jobhunt.sources import DEFAULT_WORKERS
-from jobhunt.store import CONTACT_KINDS, OUTREACH_KINDS, STATUSES
+from jobhunt.store import CONTACT_KINDS, DEFAULT_QUEUE_LIMIT, OUTREACH_KINDS, STATUSES
 
 
 def build_parser():
@@ -33,7 +33,9 @@ def build_parser():
     find.add_argument("--limit-boards", type=int)
     find.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     find.add_argument("--since-hours", type=int, metavar="N", help="Stop scanning Workday at older listings")
-    find.add_argument("--board-timeout", type=float, default=15.0, metavar="SECONDS")
+    find.add_argument("--board-timeout", type=float, metavar="SECONDS", help="Override the board time budget")
+    boards = commands.add_parser("boards", help="Inspect locally recorded board statuses")
+    boards.add_argument("--gone", action="store_true", required=True, help="List boards that returned HTTP 404")
     rank = commands.add_parser("rank", help="Rank stored postings")
     rank.add_argument("job_id", nargs="?")
     tailor = commands.add_parser("tailor", help="Write a source-traced resume and report")
@@ -46,7 +48,8 @@ def build_parser():
     fill.add_argument("--profile-dir", type=Path)
     fill.add_argument("--dry-run", action="store_true")
     queue = commands.add_parser("queue", help="Show ranked, eligible, unapplied postings")
-    queue.add_argument("--limit", type=int, default=20)
+    queue.add_argument("--limit", type=int, default=DEFAULT_QUEUE_LIMIT,
+                       help=f"Maximum postings to show (default {DEFAULT_QUEUE_LIMIT})")
     answers = commands.add_parser("answers", help="Plan answers for a JSON array of fields")
     answers.add_argument("fields", help="JSON file, or - to read stdin")
     applied = commands.add_parser("applied", help="Log an application you completed")
@@ -146,6 +149,10 @@ def main(argv=None):
                 if counts["partial"] or counts["failed"]:
                     print(f"Board refresh incomplete: {counts['partial']} partial, "
                           f"{counts['failed']} failed. See issues in the result.", file=sys.stderr)
+                if counts["gone"]:
+                    print(f"{counts['gone']} boards returned HTTP 404. See jobhunt boards --gone.", file=sys.stderr)
+            case "boards":
+                result = app.gone_boards()
             case "rank":
                 result = app.rank_jobs(args.job_id)
             case "tailor":

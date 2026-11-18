@@ -1,0 +1,24 @@
+{
+  "jobs": [
+    {
+      "id": 2001,
+      "title": "Analytics Intern",
+      "location": {"name": {"descriptor": "New York"}},
+      "content": {"html": "<p>Build dashboards.</p>"},
+      "departments": null,
+      "pay_input_ranges": [{"min_cents": 2800, "max_cents": 3700, "currency_type": "USD"}],
+      "first_published": "2026-11-16T12:30:00Z"
+    },
+    {
+      "id": 2002,
+      "title": "Engineering Intern",
+      "absolute_url": "https://boards.greenhouse.io/acme-robotics/jobs/2002",
+      "location": {"name": null},
+      "content": null,
+      "departments": null
+    },
+    {"title": "Intern without a stable link", "absolute_url": 23},
+    null
+  ],
+  "meta": {"total": 4}
+}

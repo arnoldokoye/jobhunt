@@ -1,0 +1,23 @@
+{
+  "rate_then_success": [
+    {"status": 429, "headers": {"Retry-After": "2"}},
+    {"status": 503},
+    {"status": 429},
+    {"status": 200}
+  ],
+  "rate_through_first_pass": [
+    {"status": 429},
+    {"status": 429},
+    {"status": 429},
+    {"status": 429},
+    {"status": 200}
+  ],
+  "lever_timeout_then_success": [
+    {"timeout": true},
+    {"status": 200}
+  ],
+  "lever_502_then_success": [
+    {"status": 502},
+    {"status": 200}
+  ]
+}

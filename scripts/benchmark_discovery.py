@@ -1,7 +1,10 @@
-"""Benchmark local discovery with representative synthetic responses and simulated latency."""
+"""Benchmark discovery with synthetic responses or, on request, public ATS boards."""
 
+import argparse
 from collections import Counter
+from functools import partial
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -11,7 +14,7 @@ from unittest.mock import patch
 import httpx
 
 from jobhunt.service import JobHunt
-from jobhunt.sources import load_boards
+from jobhunt.sources import DEFAULT_WORKERS, load_boards, refresh_boards
 
 
 def workday_response(request):
@@ -77,6 +80,7 @@ def benchmark():
             patch("jobhunt.service.httpx.Client", side_effect=lambda **kwargs: create_client(
                 transport=httpx.MockTransport(respond), **kwargs,
             )) as client,
+            patch("jobhunt.service.refresh_boards", new=partial(refresh_boards, workday_requests_per_second=1_000)),
         ):
             started = perf_counter()
             result = app.find_jobs("robotics", since_hours=48)
@@ -91,5 +95,42 @@ def benchmark():
           f"{requests.total():,} mocked requests in {elapsed:.2f} s (25 ms per request)")
 
 
+def live_benchmark():
+    boards = load_boards()
+    limits = httpx.Limits(max_connections=DEFAULT_WORKERS, max_keepalive_connections=DEFAULT_WORKERS)
+    started = perf_counter()
+    with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
+        refreshes = refresh_boards(client, boards, search="intern")
+    elapsed = perf_counter() - started
+
+    counts = Counter((refresh.ats, refresh.status) for refresh in refreshes)
+    print(f"{len(refreshes):,} live boards searched for 'intern' in {elapsed:.2f} s")
+    for ats in sorted({board["ats"] for board in boards}):
+        ok = counts[ats, "complete"] + counts[ats, "filtered"]
+        failed = counts[ats, "failed"] + counts[ats, "gone"]
+        print(f"{ats}: {ok:,} ok, {counts[ats, 'partial']:,} partial, {failed:,} failed")
+
+    rate_issues = Counter(
+        refresh.status for refresh in refreshes
+        if {"HTTP 429", "HTTP 503"}.intersection((refresh.reason or "").split("; "))
+    )
+    rate_failures = rate_issues["failed"]
+    rate_pct = 100 * rate_failures / len(refreshes) if refreshes else 0
+    print(f"Rate-limit failures (HTTP 429/503): {rate_failures:,}/{len(refreshes):,} ({rate_pct:.2f}%), "
+          f"plus {rate_issues['partial']:,} partial boards")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--live", action="store_true", help="Read the full packaged public catalog")
+    args = parser.parse_args(argv)
+    if args.live:
+        if os.environ.get("CI"):
+            parser.error("--live must run outside CI")
+        live_benchmark()
+    else:
+        benchmark()
+
+
 if __name__ == "__main__":
-    benchmark()
+    main()

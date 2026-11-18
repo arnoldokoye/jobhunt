@@ -1,0 +1,5 @@
+{
+  "ashby": {"status_code": 404, "json": {"error": "Job board not found"}},
+  "greenhouse": {"status_code": 404, "json": {"error": "Not Found"}},
+  "lever": {"status_code": 404, "json": {"ok": false, "message": "Not found"}}
+}

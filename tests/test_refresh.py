@@ -102,13 +102,41 @@ def test_upgrade_tracks_legacy_jobs_only_on_identifiable_board(store):
     assert {item["id"] for item in store.jobs()} == {"known", "custom"}
 
 
-def test_partial_sighting_keeps_previously_observed_description(store):
-    first = refresh({"jobs": [{**POSTING, "content": "<p>Build test rigs.</p>"}]})
+def test_partial_sighting_keeps_previously_observed_fields(store):
+    first = refresh({"jobs": [{**POSTING, "content": "<p>Build test rigs.</p>",
+                               "location": {"name": "Springfield"}, "updated_at": "2026-01-01"}]})
     [job] = first.jobs
     store.save_refreshes([first])
     store.save_score(store.get_job(job.id), {"score": 30, "reasons": ["Title match"], "vetoes": []})
-    partial = refresh({"jobs": [POSTING, {"title": "Malformed record"}]}, day=2)
+    partial = refresh({"jobs": [{"absolute_url": POSTING["absolute_url"]}]}, day=2)
     assert partial.status == "partial"
     store.save_refreshes([partial])
-    assert store.get_job(job.id)["description"] == "Build test rigs."
+    saved = store.get_job(job.id)
+    assert (saved["title"], saved["description"], saved["location"], saved["posted_at"]) == (
+        job.title, "Build test rigs.", "Springfield", job.posted_at,
+    )
     assert [item["id"] for item in store.queue()] == [job.id]
+
+
+def test_upgrade_recovers_previously_seen_http_404s(store):
+    started = "2026-01-01T00:00:00+00:00"
+    with store.connect() as conn:
+        conn.execute("DROP TABLE board_refreshes")
+        conn.execute("""CREATE TABLE board_refreshes (
+            ats TEXT NOT NULL, slug TEXT NOT NULL, started_at TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('complete','filtered','partial','failed')),
+            reason TEXT, PRIMARY KEY (ats, slug)
+        )""")
+        conn.executemany("INSERT INTO board_refreshes VALUES (?,?,?,?,?)", [
+            ("greenhouse", "closed", started, "failed", "HTTP 404"),
+            ("ashby", "busy", started, "failed", "HTTP 503"),
+            ("workday", "active/wd1/Jobs", started, "partial", "HTTP 404"),
+        ])
+    store.initialize()
+    store.initialize()
+    assert store.gone_boards() == [{
+        "ats": "greenhouse", "slug": "closed", "started_at": started, "status": "gone", "reason": "HTTP 404",
+    }]
+    with store.connect() as conn:
+        states = conn.execute("SELECT slug, status FROM board_refreshes ORDER BY slug").fetchall()
+    assert [tuple(row) for row in states] == [("active/wd1/Jobs", "partial"), ("busy", "failed"), ("closed", "gone")]

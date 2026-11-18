@@ -1,0 +1,13 @@
+{
+  "total": 2,
+  "jobPostings": [
+    {
+      "title": null,
+      "externalPath": "/job/Austin/Robotics-Intern_R2001",
+      "locationsText": {"descriptor": "Austin"},
+      "postedOn": {"label": "Yesterday"},
+      "bulletFields": ["R2001"]
+    },
+    {"title": "Design Intern", "locationsText": "Baltimore"}
+  ]
+}

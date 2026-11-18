@@ -1,0 +1,12 @@
+{
+  "jobPostingInfo": {
+    "title": "Robotics Intern",
+    "jobDescription": {"content": "Build test rigs."},
+    "location": null,
+    "jobLocation": {"name": {"descriptor": "Austin"}},
+    "additionalLocations": [{"descriptor": "Dallas"}, {"descriptor": 6}],
+    "jobRequisitionId": "R2001",
+    "jobFamily": null,
+    "compensation": {"currency": "USD", "min": 25, "max": 40}
+  }
+}

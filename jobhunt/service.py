@@ -15,9 +15,12 @@ import yaml
 from jobhunt.answers import plan_answers
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 from jobhunt.rank import rank_job
-from jobhunt.sources import DEFAULT_WORKERS, Job, load_boards, refresh_boards
+from jobhunt.sources import DEFAULT_WORKERS, Job, board_key, load_boards, refresh_boards
 from jobhunt.sources.urls import verify_destination
-from jobhunt.store import Store
+from jobhunt.store import DEFAULT_QUEUE_LIMIT, Store
+
+
+_BOARD_OUTCOMES = ("complete", "filtered", "partial", "failed", "gone", "skipped_gone")
 
 
 class JobHunt:
@@ -59,31 +62,38 @@ class JobHunt:
 
     def find_jobs(
         self, search="", boards_path=None, *, ats=None, limit_boards=None,
-        workers=DEFAULT_WORKERS, board_timeout=15.0, since_hours=None, progress=None,
+        workers=DEFAULT_WORKERS, board_timeout=None, since_hours=None, progress=None,
     ):
         store = self.database()
         boards = [board for board in load_boards(boards_path) if ats is None or board["ats"] == ats]
-        if limit_boards is not None:
-            if limit_boards < 1:
-                raise ValueError("Board limit must be positive")
-            boards = boards[:limit_boards]
         if not boards:
             raise ValueError("No boards match the selection")
         if type(workers) is not int or workers < 1:
             raise ValueError("Workers must be a positive integer")
+        outcomes = dict.fromkeys(_BOARD_OUTCOMES, 0)
+        gone = {(row["ats"], row["slug"]) for row in store.gone_boards()}
+        active_boards = []
+        for board in boards:
+            if board_key(board) in gone:
+                outcomes["skipped_gone"] += 1
+            else:
+                active_boards.append(board)
+        if limit_boards is not None:
+            if limit_boards < 1:
+                raise ValueError("Board limit must be positive")
+            active_boards = active_boards[:limit_boards]
         limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
         with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
             refreshes = refresh_boards(
-                client, boards, search=search, workers=workers,
+                client, active_boards, search=search, workers=workers,
                 board_timeout=board_timeout, since_hours=since_hours, progress=progress,
             )
         store.save_refreshes(refreshes)
         jobs = {}
-        outcomes = dict.fromkeys(("complete", "filtered", "partial", "failed"), 0)
         issues = []
         for refresh in refreshes:
             outcomes[refresh.status] += 1
-            if refresh.status in {"partial", "failed"}:
+            if refresh.status in {"partial", "failed", "gone"}:
                 issues.append({
                     "ats": refresh.ats, "slug": refresh.slug, "status": refresh.status,
                     "reason": refresh.reason,
@@ -93,6 +103,9 @@ class JobHunt:
                 del item["description"]
                 jobs.setdefault(job.id, item)
         return {"jobs": list(jobs.values()), "boards": outcomes, "issues": issues}
+
+    def gone_boards(self):
+        return self.database().gone_boards()
 
     def rank_jobs(self, job_id=None):
         store = self.database()
@@ -105,12 +118,14 @@ class JobHunt:
             ranked.append({"id": posting["id"], **result})
         return ranked
 
-    def get_queue(self, limit=20):
+    def get_queue(self, limit=DEFAULT_QUEUE_LIMIT):
         missing = missing_preferences(self.profile())
+        jobs, total = self.database().queue_page(limit, recent=bool(missing))
         return {
             "heading": "Recent postings (setup incomplete)" if missing else "Ranked postings",
             "banner": "Set " + ", ".join(missing) + " in profile.yaml to rank by fit." if missing else None,
-            "jobs": self.database().queue(limit, recent=bool(missing)),
+            "jobs": jobs,
+            "total": total,
         }
 
     def get_job(self, job_id):

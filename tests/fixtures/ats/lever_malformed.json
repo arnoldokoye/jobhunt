@@ -1,0 +1,30 @@
+[
+  {
+    "id": "0dfa3452-f1d3-4790-9f44-b507061b6446",
+    "text": "Robotics Intern",
+    "hostedUrl": "",
+    "applyUrl": "https://jobs.lever.co/acme-robotics/0dfa3452-f1d3-4790-9f44-b507061b6446/apply",
+    "categories": {
+      "allLocations": [{"descriptor": "Pittsburgh"}, 4, null],
+      "department": null,
+      "team": null
+    },
+    "description": {"text": "Outdated copy."},
+    "descriptionPlain": "Build test rigs.",
+    "lists": [
+      {"text": "Requirements", "content": "<ul><li>Test embedded systems.</li></ul>"},
+      {"text": {"heading": "Benefits"}, "content": null},
+      "See description"
+    ],
+    "additional": null,
+    "salaryRange": {"min": 25, "max": 40, "currency": "USD", "interval": "per-hour"},
+    "createdAt": "unknown"
+  },
+  {
+    "id": "52122aee-da92-457f-81d3-0e59e32c4aed",
+    "text": "Design Intern",
+    "hostedUrl": "https://jobs.lever.co/acme-robotics/52122aee-da92-457f-81d3-0e59e32c4aed",
+    "categories": null,
+    "lists": null
+  }
+]
