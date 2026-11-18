@@ -1,0 +1,11 @@
+[
+  {
+    "id": "1010",
+    "text": "Robotics Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme-robotics/1010/apply?utm_source=example",
+    "categories": {"allLocations": ["Springfield", "Remote"]},
+    "description": "<p>Build test rigs.</p>",
+    "lists": [{"text": "Requirements", "content": "<ul><li>Test embedded systems.</li></ul>"}],
+    "createdAt": 1794832200000
+  }
+]

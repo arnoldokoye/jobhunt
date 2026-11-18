@@ -1,0 +1,20 @@
+{
+  "jobs": [
+    {
+      "id": "1020",
+      "title": "Robotics Engineer",
+      "jobUrl": "https://jobs.ashbyhq.com/acme-robotics/1020/application",
+      "location": "Springfield",
+      "isRemote": true,
+      "isListed": true,
+      "descriptionHtml": "<p>Build test rigs.</p>",
+      "publishedAt": "2026-11-16T14:30:00+02:00"
+    },
+    {
+      "id": "1021",
+      "title": "Unlisted Robotics Engineer",
+      "jobUrl": "https://jobs.ashbyhq.com/acme-robotics/1021",
+      "isListed": false
+    }
+  ]
+}

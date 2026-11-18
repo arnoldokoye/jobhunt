@@ -1,0 +1,256 @@
+boards:
+  - company: "Airbnb"
+    ats: greenhouse
+    slug: "airbnb"
+  - company: "Anthropic"
+    ats: greenhouse
+    slug: "anthropic"
+  - company: "Anysphere/Cursor"
+    ats: ashby
+    slug: "cursor"
+  - company: "Asana"
+    ats: greenhouse
+    slug: "asana"
+  - company: "Baseten"
+    ats: ashby
+    slug: "baseten"
+  - company: "BetMGM"
+    ats: greenhouse
+    slug: "betmgm"
+  - company: "Betterment"
+    ats: greenhouse
+    slug: "betterment"
+  - company: "Bloomberg"
+    ats: greenhouse
+    slug: "bloomberg"
+  - company: "Brex"
+    ats: greenhouse
+    slug: "brex"
+  - company: "Clay"
+    ats: ashby
+    slug: "claylabs"
+  - company: "Cloudflare"
+    ats: greenhouse
+    slug: "cloudflare"
+  - company: "Cohere"
+    ats: ashby
+    slug: "cohere"
+  - company: "Coinbase"
+    ats: greenhouse
+    slug: "coinbase"
+  - company: "Databricks"
+    ats: greenhouse
+    slug: "databricks"
+  - company: "Datadog"
+    ats: greenhouse
+    slug: "datadog"
+  - company: "Decagon"
+    ats: ashby
+    slug: "decagon"
+  - company: "Discord"
+    ats: greenhouse
+    slug: "discord"
+  - company: "DoorDash"
+    ats: greenhouse
+    slug: "doordashusa"
+  - company: "DraftKings"
+    ats: greenhouse
+    slug: "draftkings"
+  - company: "Dropbox"
+    ats: greenhouse
+    slug: "dropbox"
+  - company: "Duolingo"
+    ats: greenhouse
+    slug: "duolingo"
+  - company: "ElevenLabs"
+    ats: ashby
+    slug: "elevenlabs"
+  - company: "Etsy"
+    ats: greenhouse
+    slug: "etsy"
+  - company: "Fanatics"
+    ats: greenhouse
+    slug: "fanatics"
+  - company: "FanDuel"
+    ats: greenhouse
+    slug: "fanduel"
+  - company: "Figma"
+    ats: greenhouse
+    slug: "figma"
+  - company: "Fliff"
+    ats: ashby
+    slug: "fliff"
+  - company: "Genius Sports"
+    ats: greenhouse
+    slug: "geniussports"
+  - company: "Glean"
+    ats: greenhouse
+    slug: "gleanwork"
+  - company: "Grubhub"
+    ats: greenhouse
+    slug: "grubhub"
+  - company: "Harvey"
+    ats: ashby
+    slug: "harvey"
+  - company: "Hebbia"
+    ats: ashby
+    slug: "hebbia-ai"
+  - company: "Hex"
+    ats: ashby
+    slug: "hex"
+  - company: "Hudl"
+    ats: greenhouse
+    slug: "hudl"
+  - company: "Hudson River Trading"
+    ats: greenhouse
+    slug: "wehrtyou"
+  - company: "IMC"
+    ats: greenhouse
+    slug: "imc"
+  - company: "Instacart"
+    ats: greenhouse
+    slug: "instacart"
+  - company: "Jump Trading"
+    ats: greenhouse
+    slug: "jumptrading"
+  - company: "Kalshi"
+    ats: ashby
+    slug: "kalshi"
+  - company: "LangChain"
+    ats: ashby
+    slug: "langchain"
+  - company: "Linear"
+    ats: ashby
+    slug: "linear"
+  - company: "Lyft"
+    ats: greenhouse
+    slug: "lyft"
+  - company: "Mercury"
+    ats: ashby
+    slug: "mercury"
+  - company: "Mistral"
+    ats: lever
+    slug: "mistral"
+  - company: "Modal"
+    ats: ashby
+    slug: "modal"
+  - company: "MongoDB"
+    ats: greenhouse
+    slug: "mongodb"
+  - company: "Notion"
+    ats: ashby
+    slug: "notion"
+  - company: "Novig"
+    ats: ashby
+    slug: "novig"
+  - company: "OpenAI"
+    ats: ashby
+    slug: "openai"
+  - company: "Oscar Health"
+    ats: greenhouse
+    slug: "oscar"
+  - company: "Palantir"
+    ats: lever
+    slug: "palantir"
+  - company: "Peloton"
+    ats: greenhouse
+    slug: "peloton"
+  - company: "Perplexity"
+    ats: ashby
+    slug: "perplexity"
+  - company: "PFF"
+    ats: greenhouse
+    slug: "pff"
+  - company: "Pinecone"
+    ats: ashby
+    slug: "pinecone"
+  - company: "Pinterest"
+    ats: greenhouse
+    slug: "pinterest"
+  - company: "Plaid"
+    ats: ashby
+    slug: "plaid"
+  - company: "Polymarket"
+    ats: ashby
+    slug: "polymarket"
+  - company: "PostHog"
+    ats: ashby
+    slug: "posthog"
+  - company: "PrizePicks"
+    ats: greenhouse
+    slug: "prizepicks"
+  - company: "Ramp"
+    ats: ashby
+    slug: "ramp"
+  - company: "Reddit"
+    ats: greenhouse
+    slug: "reddit"
+  - company: "Replit"
+    ats: ashby
+    slug: "replit"
+  - company: "Retool"
+    ats: greenhouse
+    slug: "retool"
+  - company: "Rippling"
+    ats: ashby
+    slug: "rippling"
+  - company: "Robinhood"
+    ats: greenhouse
+    slug: "robinhood"
+  - company: "Roblox"
+    ats: greenhouse
+    slug: "roblox"
+  - company: "Runway"
+    ats: ashby
+    slug: "runway"
+  - company: "Samsara"
+    ats: greenhouse
+    slug: "samsara"
+  - company: "Scale AI"
+    ats: greenhouse
+    slug: "scaleai"
+  - company: "Sierra"
+    ats: ashby
+    slug: "sierra"
+  - company: "Sleeper"
+    ats: ashby
+    slug: "sleeper"
+  - company: "Snap"
+    ats: greenhouse
+    slug: "snapchat"
+  - company: "Splash Sports"
+    ats: greenhouse
+    slug: "splashsports"
+  - company: "Sportradar"
+    ats: greenhouse
+    slug: "sportradar"
+  - company: "Spotify"
+    ats: lever
+    slug: "spotify"
+  - company: "Squarespace"
+    ats: greenhouse
+    slug: "squarespace"
+  - company: "Stripe"
+    ats: greenhouse
+    slug: "stripe"
+  - company: "Supabase"
+    ats: ashby
+    slug: "supabase"
+  - company: "Swish Analytics"
+    ats: lever
+    slug: "swishanalytics"
+  - company: "Together AI"
+    ats: greenhouse
+    slug: "togetherai"
+  - company: "Twilio"
+    ats: greenhouse
+    slug: "twilio"
+  - company: "Two Sigma"
+    ats: greenhouse
+    slug: "twosigma"
+  - company: "Underdog"
+    ats: greenhouse
+    slug: "underdog"
+  - company: "Vercel"
+    ats: greenhouse
+    slug: "vercel"

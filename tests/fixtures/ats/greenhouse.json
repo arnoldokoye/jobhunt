@@ -1,0 +1,13 @@
+{
+  "jobs": [
+    {
+      "id": 1001,
+      "title": "Robotics Engineer",
+      "absolute_url": "https://boards.greenhouse.io/acme-robotics/jobs/1001?gh_src=example",
+      "location": {"name": "Springfield"},
+      "content": "&amp;lt;p&amp;gt;Build test rigs.&amp;lt;/p&amp;gt;<script>console.log('example')</script>",
+      "first_published": "2026-11-16T12:30:00Z",
+      "updated_at": "2026-11-17T15:30:00Z"
+    }
+  ]
+}
