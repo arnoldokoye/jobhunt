@@ -1,18 +1,22 @@
 """Deterministic job ranking with optional, advisory evidence review."""
 
 import re
+from dataclasses import replace
 
-from .review import INSTRUCTION, build_review_prompt, run_review
+from jobhunt.untrusted import clean_text, is_suspicious
+
+from .review import build_review_prompt, run_review
 from .vetoes import eligibility
 
 __all__ = ["build_review_prompt", "rank_job"]
 
 _LEVELS = {
-    "internship": r"\b(?:intern(?:ship)?|co[- ]?op)\b",
-    "entry level": r"\b(?:entry[- ]level|junior|new grad(?:uate)?|early careers?)\b",
-    "mid level": r"\bmid[- ](?:level|career)\b",
+    "intern": r"\b(?:intern(?:ship)?|co[- ]?op)\b",
+    "new grad": r"\b(?:entry[- ]level|junior|new grad(?:uate)?|early careers?)\b",
+    "mid level": r"\bmid[- ](?:level|career)\b|\bi{2,3}\b",
     "senior": r"\b(?:senior|staff|principal|lead)\b",
 }
+_LEVEL_ALIASES = {"internship": "intern", "entry level": "new grad"}
 _CLOSED = re.compile(
     r"(?:^|(?<=[.!?\n]))[ \t]*((?:we are )?no longer accepting applications|"
     r"applications are closed|(?:this |the )?(?:posting|position|job) "
@@ -30,10 +34,25 @@ def _contains(text, term):
 
 
 def _discard_instructions(text):
-    if not INSTRUCTION.search(text):
+    text = clean_text(text)
+    if not is_suspicious(text):
         return text, False
     parts = re.split(r"(\n|;|(?<=[.!?])\s+)", text)
-    return "".join(part for part in parts if not INSTRUCTION.search(part)), True
+    remaining = "".join(part for part in parts if not is_suspicious(part))
+    # Phrases spanning a line or sentence break cannot safely be isolated.
+    return ("" if is_suspicious(remaining) else remaining), True
+
+
+def _level_matches(title, level):
+    canonical = _LEVEL_ALIASES.get(level.casefold(), level.casefold())
+    if canonical == "experienced":
+        student_or_entry = any(re.search(_LEVELS[key], title, re.I) for key in ("intern", "new grad"))
+        return not student_or_entry and any(
+            re.search(_LEVELS[key], title, re.I) for key in ("mid level", "senior")
+        )
+    if canonical in _LEVELS:
+        return bool(re.search(_LEVELS[canonical], title, re.I))
+    return _contains(title, level)
 
 
 def rank_job(job, profile, *, review=None):
@@ -43,54 +62,75 @@ def rank_job(job, profile, *, review=None):
     description, suspicious_description = _discard_instructions(job.description)
     preferences = profile.get("preferences") or {}
     education = profile.get("education") or {}
-    vetoes, reasons, graduation_match = eligibility(title, description, education)
-    if suspicious_title or suspicious_location or suspicious_description:
+    vetoes, reasons, graduation_match, eligibility_review = eligibility(title, description, education)
+    suspicious = suspicious_title or suspicious_location or suspicious_description
+    if suspicious:
         reasons.append("Ignored possible instructions embedded in the posting.")
     closed = _CLOSED.search(description)
     if closed:
         vetoes.append({"code": "posting_closed", "quote": closed[1]})
 
     score = 0
-    titles = preferences.get("title_keywords") or []
+    titles = preferences.get("title_keywords") or preferences.get("role_families") or []
     title_hits = [term for term in titles if _contains(title, term)]
     if title_hits:
         score += 30
         reasons.append("Matching title keywords: " + ", ".join(title_hits))
-    elif not titles or not title:
-        score += 15
+    elif not titles:
+        reasons.append("unknown: set preferences.title_keywords in profile")
+    else:
+        reasons.append("No target role family observed in the title.")
 
     levels = preferences.get("levels") or []
-    observed_levels = [level for level, pattern in _LEVELS.items() if re.search(pattern, title, re.I)]
-    level_hits = [level for level in levels if _contains(title, level) or level.casefold() in observed_levels]
+    level_hits = [level for level in levels if _level_matches(title, level)]
     if level_hits:
         score += 25
         reasons.append("Matching role level: " + ", ".join(level_hits))
-    elif not levels or not observed_levels:
-        score += 12
+    elif not levels:
+        reasons.append("unknown: set preferences.levels in profile")
+    else:
+        reasons.append("No target role level observed in the title.")
 
     locations = preferences.get("locations") or []
     location_hits = [term for term in locations if _contains(location, term)]
     if location_hits:
         score += 20
         reasons.append("Matching location: " + ", ".join(location_hits))
-    elif not locations or not location:
-        score += 10
+    elif not locations:
+        reasons.append("unknown: set preferences.locations in profile")
+    else:
+        reasons.append("No target location observed in the posting.")
 
-    score += 15 if graduation_match else 7
     if graduation_match:
+        score += 15
         reasons.append("Profile graduation date matches the posting's window.")
+    elif not education.get("end"):
+        reasons.append("unknown: set education.end in profile")
+    else:
+        reasons.append("No confirmed graduation window match.")
 
     skills = profile.get("skills") or []
     skill_hits = [skill for skill in skills if _contains(description, skill)]
     if skill_hits:
         score += min(10, 5 + len(skill_hits))
         reasons.append("Profile skills found in the description: " + ", ".join(skill_hits))
-    elif not skills or not description:
-        score += 5
+    elif not skills:
+        reasons.append("unknown: set skills in profile")
+    else:
+        reasons.append("No profile skills observed in the description.")
 
-    result = {"score": 0 if vetoes else score, "vetoes": vetoes, "reasons": reasons}
+    if vetoes:
+        reasons.append("An explicit eligibility conflict or closed posting sets the score to zero.")
+    result = {
+        "score": 0 if vetoes else score,
+        "vetoes": vetoes,
+        "reasons": reasons,
+        "eligibility_review": eligibility_review,
+        "suspicious": suspicious,
+    }
     if review and not vetoes:
-        evidence, notice = run_review(job, profile, review)
+        sanitized = replace(job, title=title, location=location, description=description)
+        evidence, notice = run_review(sanitized, profile, review)
         if evidence is not None:
             result["review"] = evidence
         if notice:

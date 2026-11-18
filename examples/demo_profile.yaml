@@ -1,0 +1,25 @@
+# Synthetic profile for trying discovery and ranking.
+identity:
+  name: Jordan Rivera
+  first_name: Jordan
+  last_name: Rivera
+  email: jordan.rivera@example.com
+  country: US
+
+education:
+  degree_in_progress: Bachelor's
+  end: '2027-12'
+
+work_authorization:
+  US:
+    authorized: true
+    needs_sponsorship: false
+
+preferences:
+  title_keywords: [software engineering, software engineer]
+  levels: [intern]
+  locations: [Remote, NYC, New York, SF, San Francisco]
+
+resume: {}
+skills: [Python]
+llm_review: null

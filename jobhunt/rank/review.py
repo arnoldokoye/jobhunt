@@ -7,22 +7,14 @@ import shutil
 import subprocess
 import tempfile
 
-# Report recognizable instruction overrides separately from ordinary application
-# directions. Every posting is untrusted regardless of what this detects.
-INSTRUCTION = re.compile(
-    r"\b(?:ignore|disregard|override|forget)\b.{0,60}"
-    r"\b(?:instructions?|rules?|prompt|polic(?:y|ies)|constraints?)\b|"
-    r"\b(?:system|developer)\s*:\s*|"
-    r"\b(?:call|invoke|execute|run)\s+(?:the\s+)?(?:tool|command)\b",
-    re.I,
-)
+from jobhunt.untrusted import is_suspicious
 
 
 def _review_facts(profile):
     education = profile.get("education") or {}
     facts = [
         f"education.{key}: {education[key]}"
-        for key in ("degree", "major", "end", "gpa")
+        for key in ("degree_in_progress", "highest_degree_earned", "degree", "major", "end", "gpa")
         if education.get(key) is not None
     ]
     return facts + [f"skill: {skill}" for skill in profile.get("skills") or []]
@@ -64,7 +56,7 @@ def validate_review(payload, description, profile):
             continue
         quote = item["quote"]
         if (not quote.strip() or quote not in description or quote in seen
-                or INSTRUCTION.search(quote)):
+                or is_suspicious(quote)):
             continue
         if item["kind"] not in {"required", "preferred"}:
             continue

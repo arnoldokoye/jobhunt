@@ -3,10 +3,10 @@ import pytest
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 
 
-def test_packaged_example():
-    identity = load_profile(EXAMPLE_PROFILE)["identity"]
-    assert identity["name"] == "Jordan Rivera"
-    assert identity["email"] == "jordan.rivera@example.com"
+def test_packaged_example_leaves_personal_and_preference_facts_blank():
+    profile = load_profile(EXAMPLE_PROFILE)
+    assert profile["identity"] == profile["education"] == profile["work_authorization"] == {}
+    assert not any(profile["preferences"].values())
 
 
 @pytest.mark.parametrize(
@@ -19,6 +19,10 @@ def test_packaged_example():
         ({"education": {"end": "2028-02-30"}}, "expected YYYY"),
         ({"education": {"gpa": 4.1}}, "profile.education.gpa"),
         ({"work_authorization": {"authorized": "yes"}}, "expected boolean"),
+        ({"work_authorization": {"US": {"authorized": "yes"}}}, "profile.work_authorization.US.authorized"),
+        ({"work_authorization": {"North America": {"authorized": True}}}, "unknown property"),
+        ({"standing_answers": {"worked_here_before": {"Globex": "no"}}}, "worked_here_before.Globex"),
+        ({"standing_answers": {"checkboxes": {"Globex": {"checkbox-id": "yes"}}}}, "checkboxes.Globex.checkbox-id"),
         ({"never_fill": [3]}, "profile.never_fill[0]"),
         ({"never_fill": ["["]}, "invalid regular expression"),
         ({"llm_review": "unknown"}, "expected claude, codex, or null"),
@@ -44,3 +48,30 @@ def test_unquoted_iso_date_is_preserved(tmp_path):
     path = tmp_path / "profile.yaml"
     path.write_text("education:\n  end: 2028-05-31\n", encoding="utf-8")
     assert load_profile(path)["education"]["end"] == "2028-05-31"
+
+
+def test_profile_loads_scoped_facts_and_legacy_profiles(tmp_path):
+    path = tmp_path / "profile.yaml"
+    path.write_text(
+        """
+education:
+  degree_in_progress: Bachelor's
+  highest_degree_earned: High School
+work_authorization:
+  US: {authorized: true, needs_sponsorship: false}
+  NO: {authorized: false}
+standing_answers:
+  worked_here_before: {Globex: true}
+  never_worked_at_any_listed_employer: false
+  salary_text: USD 90,000 per year
+  checkboxes: {Globex: {checkbox-id: false}}
+preferences: {role_families: [Software Engineering], levels: [intern]}
+""",
+        encoding="utf-8",
+    )
+    profile = load_profile(path)
+    assert profile["work_authorization"]["NO"] == {"authorized": False}
+    assert profile["standing_answers"]["worked_here_before"] == {"Globex": True}
+    assert profile["standing_answers"]["salary_text"] == "USD 90,000 per year"
+    legacy = {"work_authorization": {"authorized": True}, "standing_answers": {"worked_here_before": False}}
+    assert validate_profile(legacy) == legacy

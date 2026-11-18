@@ -18,9 +18,21 @@ class _ProfileLoader(yaml.SafeLoader):
         for character, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
     }
 
+    def construct_mapping(self, node, deep=False):
+        # PyYAML treats plain NO as false even when used as Norway's country key.
+        self.flatten_mapping(node)
+        for index, (key, value) in enumerate(node.value):
+            if key.tag == "tag:yaml.org,2002:bool" and key.value == "NO":
+                node.value[index] = (yaml.ScalarNode("tag:yaml.org,2002:str", key.value), value)
+        return super().construct_mapping(node, deep)
+
 
 def _object(**properties):
     return {"type": "object", "properties": properties}
+
+
+def _keyed(values, *, key_pattern=r".*\S.*", **properties):
+    return {**_object(**properties), "values": values, "key_pattern": key_pattern}
 
 
 TEXT = {"type": "string", "minLength": 1}
@@ -46,12 +58,19 @@ PROFILE_SCHEMA = _object(
     education=_object(
         school=TEXT,
         degree=TEXT,
+        degree_in_progress=TEXT,
+        highest_degree_earned=TEXT,
         major=TEXT,
         start=DATE,
         end=DATE,
         gpa={"type": "number", "minimum": 0, "maximum": 4},
     ),
-    work_authorization=_object(authorized=BOOLEAN, needs_sponsorship=BOOLEAN),
+    work_authorization=_keyed(
+        _object(authorized=BOOLEAN, needs_sponsorship=BOOLEAN),
+        key_pattern=r"[A-Z]{2}",
+        authorized=BOOLEAN,
+        needs_sponsorship=BOOLEAN,
+    ),
     eeo=_object(
         gender=TEXT,
         race=TEXT,
@@ -63,14 +82,20 @@ PROFILE_SCHEMA = _object(
     ),
     standing_answers=_object(
         non_compete=BOOLEAN,
-        worked_here_before=BOOLEAN,
+        worked_here_before={**_keyed(BOOLEAN), "type": ["object", "boolean"]},
+        never_worked_at_any_listed_employer=BOOLEAN,
+        checkboxes=_keyed(_keyed(BOOLEAN)),
         relocation=BOOLEAN,
         how_heard=TEXT,
         salary={"type": ["number", "string"], "minLength": 1, "minimum": 0},
+        salary_text=TEXT,
     ),
+    never_worked_at_any_listed_employer=BOOLEAN,
     never_fill={"type": "array", "items": {**TEXT, "format": "regex"}},
     resume=_object(source=TEXT, pdf=TEXT),
-    preferences=_object(title_keywords=TEXT_LIST, levels=TEXT_LIST, locations=TEXT_LIST),
+    preferences=_object(
+        title_keywords=TEXT_LIST, role_families=TEXT_LIST, levels=TEXT_LIST, locations=TEXT_LIST,
+    ),
     skills=TEXT_LIST,
     llm_review={"type": ["string", "null"], "enum": ["claude", "codex", None]},
 )
@@ -99,6 +124,8 @@ def _validate(value, schema, path):
         for key, item in value.items():
             if key in schema["properties"]:
                 yield from _validate(item, schema["properties"][key], f"{path}.{key}")
+            elif "values" in schema and isinstance(key, str) and re.fullmatch(schema["key_pattern"], key):
+                yield from _validate(item, schema["values"], f"{path}.{key}")
             else:
                 yield f"{path}: unknown property; check the example for valid fields"
     elif isinstance(value, list):

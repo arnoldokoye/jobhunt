@@ -1,39 +1,13 @@
-# Replace these invented facts with facts you want the tool to use.
-identity:
-  name: Jordan Rivera
-  first_name: Jordan
-  last_name: Rivera
-  email: jordan.rivera@example.com
-  phone: "555-0100"
-  location: Springfield
-  city: Springfield
-
+# Add only facts you want the planner to use. Leave unknown sections empty.
+identity: {}
 links: {}
-
-education: {}
-
-# Set answers for the country where you are seeking work.
-work_authorization: {}
-
-# Enter optional demographic answers only if you want the planner to use them.
-# Keys: gender, race, ethnicity, race_ethnicity, hispanic_latino,
-# veteran_status, disability_status.
+education: {}  # degree_in_progress, highest_degree_earned, end (YYYY-MM or YYYY-MM-DD)
+work_authorization: {}  # Two-letter country keys with authorized and needs_sponsorship
 eeo: {}
-
-# Optional keys: non_compete, worked_here_before, relocation (true/false),
-# how_heard (text), salary (text or number).
 standing_answers: {}
-
-# Case-insensitive Python regular expressions matched against a field label.
 never_fill:
-  - "reference"
-
-resume:
-  source: resume.md
-  pdf: resume.pdf
-
-# Optional title_keywords, levels, and locations lists for ranking.
-preferences: {}
-
-# Optional model review: claude, codex, or null (off).
+  - reference
+resume: {}  # pdf and source paths, relative to the profile directory
+preferences: {}  # title_keywords, levels (intern, new grad, experienced), locations
+skills: []
 llm_review: null

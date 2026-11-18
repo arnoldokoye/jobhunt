@@ -5,6 +5,8 @@ import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
+import re
+from urllib.parse import unquote, urlsplit
 
 from jobhunt.sources import canonical_url
 
@@ -23,6 +25,23 @@ CREATE TABLE IF NOT EXISTS jobs (
     posted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_url ON jobs(url);
+CREATE TABLE IF NOT EXISTS board_refreshes (
+    ats TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('complete','filtered','partial','failed')),
+    reason TEXT,
+    PRIMARY KEY (ats, slug)
+);
+CREATE TABLE IF NOT EXISTS board_jobs (
+    ats TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    job_id TEXT NOT NULL REFERENCES jobs(id),
+    last_seen TEXT,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    PRIMARY KEY (ats, slug, job_id)
+);
+CREATE INDEX IF NOT EXISTS board_jobs_active ON board_jobs(job_id, active);
 CREATE TABLE IF NOT EXISTS scores (
     job_id TEXT PRIMARY KEY REFERENCES jobs(id),
     score REAL NOT NULL,
@@ -76,6 +95,45 @@ def _find_job(conn, identifier):
     return row
 
 
+def _save_job(conn, job, *, preserve_description=False):
+    previous = conn.execute("SELECT * FROM jobs WHERE id = ?", (job.id,)).fetchone()
+    values = asdict(job)
+    if previous is not None:
+        if preserve_description and not values["description"]:
+            values["description"] = previous["description"]
+        if dict(previous) == values:
+            return
+        conn.execute("DELETE FROM scores WHERE job_id = ?", (job.id,))
+    conn.execute(
+        """INSERT INTO jobs (id,source,company,title,location,url,description,posted_at)
+        VALUES (:id,:source,:company,:title,:location,:url,:description,:posted_at)
+        ON CONFLICT(id) DO UPDATE SET source=excluded.source, company=excluded.company,
+        title=excluded.title, location=excluded.location, url=excluded.url,
+        description=excluded.description, posted_at=excluded.posted_at""",
+        values,
+    )
+
+
+def _legacy_board(row):
+    """Recover board membership for older rows with an identifiable hosted link."""
+    parts = urlsplit(row["url"])
+    path = parts.path.strip("/").split("/")
+    ats = row["source"]
+    if ats == "workday" and len(path) >= 3 and path[1] == "job":
+        host = re.fullmatch(r"([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com", parts.hostname or "")
+        if host:
+            return ats, "/".join((*host.groups(), path[0]))
+    ats_hosts = {
+        "greenhouse": {"boards.greenhouse.io", "job-boards.greenhouse.io"},
+        "lever": {"jobs.lever.co", "jobs.eu.lever.co"},
+        "ashby": {"jobs.ashbyhq.com"},
+    }
+    if len(path) >= 2 and parts.hostname in ats_hosts.get(ats, ()):
+        if ats != "greenhouse" or (len(path) >= 3 and path[1] == "jobs"):
+            return ats, unquote(path[0])
+    return None
+
+
 class Store:
     def __init__(self, path):
         self.path = path
@@ -95,18 +153,55 @@ class Store:
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             for job in jobs:
-                previous = conn.execute("SELECT * FROM jobs WHERE id = ?", (job.id,)).fetchone()
-                values = asdict(job)
-                if previous is not None and dict(previous) != values:
-                    conn.execute("DELETE FROM scores WHERE job_id = ?", (job.id,))
-                conn.execute(
-                    """INSERT INTO jobs (id,source,company,title,location,url,description,posted_at)
-                    VALUES (:id,:source,:company,:title,:location,:url,:description,:posted_at)
-                    ON CONFLICT(id) DO UPDATE SET source=excluded.source, company=excluded.company,
-                    title=excluded.title, location=excluded.location, url=excluded.url,
-                    description=excluded.description, posted_at=excluded.posted_at""",
-                    values,
+                _save_job(conn, job)
+
+    def save_refreshes(self, refreshes):
+        """Record board results and deactivate only jobs missing from a complete read."""
+        if not refreshes:
+            return
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            targets = {(result.ats, result.slug) for result in refreshes}
+            legacy_rows = conn.execute(
+                """SELECT id, source, url FROM jobs j
+                WHERE NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)"""
+            ).fetchall()
+            for row in legacy_rows:
+                key = _legacy_board(row)
+                if key in targets:
+                    conn.execute(
+                        "INSERT INTO board_jobs (ats,slug,job_id) VALUES (?,?,?)",
+                        (*key, row["id"]),
+                    )
+
+            saved = set()
+            for result in refreshes:
+                key = (result.ats, result.slug)
+                cursor = conn.execute(
+                    """INSERT INTO board_refreshes (ats,slug,started_at,status,reason)
+                    VALUES (?,?,?,?,?) ON CONFLICT(ats,slug) DO UPDATE SET
+                    started_at=excluded.started_at, status=excluded.status, reason=excluded.reason
+                    WHERE excluded.started_at > board_refreshes.started_at""",
+                    (*key, result.started_at, result.status, result.reason),
                 )
+                if cursor.rowcount == 0:
+                    continue
+                for job in result.jobs:
+                    if job.id not in saved:
+                        _save_job(conn, job, preserve_description=result.status == "partial")
+                        saved.add(job.id)
+                    conn.execute(
+                        """INSERT INTO board_jobs (ats,slug,job_id,last_seen) VALUES (?,?,?,?)
+                        ON CONFLICT(ats,slug,job_id) DO UPDATE SET
+                        last_seen=excluded.last_seen, active=1""",
+                        (*key, job.id, result.started_at),
+                    )
+                if result.status == "complete":
+                    conn.execute(
+                        """UPDATE board_jobs SET active=0 WHERE ats=? AND slug=?
+                        AND active=1 AND (last_seen IS NULL OR last_seen < ?)""",
+                        (*key, result.started_at),
+                    )
 
     def jobs(self):
         with self.connect() as conn:
@@ -128,22 +223,28 @@ class Store:
                 (job["id"], result["score"], json.dumps(result)),
             )
 
-    def queue(self, limit=20):
+    def queue(self, limit=20, *, recent=False):
         if limit < 1:
             raise ValueError("Queue limit must be positive")
+        ranking_filter = "" if recent else "AND json_array_length(s.details, '$.vetoes') = 0"
+        order = "" if recent else "s.score DESC,"
         with self.connect() as conn:
             rows = conn.execute(
-                """SELECT j.id,j.company,j.title,j.location,j.url,j.posted_at,s.details
-                FROM scores s JOIN jobs j ON j.id=s.job_id
+                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,s.details
+                FROM jobs j LEFT JOIN scores s ON j.id=s.job_id
                 WHERE NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id)
-                    AND json_array_length(s.details, '$.vetoes') = 0
-                ORDER BY s.score DESC,julianday(j.posted_at) DESC,j.id LIMIT ?""",
+                    AND (NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)
+                        OR EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id AND b.active=1))
+                    {ranking_filter}
+                ORDER BY {order}julianday(j.posted_at) DESC,j.id LIMIT ?""",
                 (limit,),
             ).fetchall()
         output = []
         for row in rows:
             item = dict(row)
-            item["ranking"] = json.loads(item.pop("details"))
+            details = item.pop("details")
+            if not recent and details is not None:
+                item["ranking"] = json.loads(details)
             output.append(item)
         return output
 

@@ -1,19 +1,24 @@
 """Read-only adapters for public ATS job boards."""
 from collections.abc import Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from html import unescape
 from html.parser import HTMLParser
 from importlib.resources import files
 import hashlib
+import json
 import logging
+import math
 from pathlib import Path
 import re
+from time import monotonic
 from urllib.parse import quote, unquote
 
 import httpx
 import yaml
+
+from jobhunt.untrusted import clean_text
 
 from .urls import canonical_url
 
@@ -23,7 +28,7 @@ _ENDPOINTS = {
     "lever": "https://api.lever.co/v0/postings/{slug}?mode=json",
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}",
 }
-_SLUG = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
+_SLUG = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_. -]*")
 _WORKDAY_SLUG = re.compile(r"[A-Za-z0-9-]+/wd\d+/[A-Za-z0-9_-]+", re.I)
 _PAGE_SIZE = 20
 _PAGE_CAP = 5
@@ -41,21 +46,43 @@ class Job:
     posted_at: str | None = None
 
 
+@dataclass(frozen=True)
+class BoardRefresh:
+    ats: str
+    slug: str
+    status: str
+    jobs: list[Job]
+    reason: str | None
+    started_at: str
+
+
 class BoardFetchError(ValueError):
     """A failed public board read or an unexpected API response."""
 
 
-def _validate_board(board: Mapping[str, str]) -> None:
-    if not isinstance(board, Mapping) or set(board) != {"company", "ats", "slug"}:
-        raise ValueError("each board needs exactly company, ats and slug")
+class BoardTimeout(BoardFetchError):
+    """The time budget for a board refresh expired."""
+
+
+def board_key(board: Mapping[str, str]) -> tuple[str, str]:
+    """Validate a board and return its ATS and stable public identifier."""
+    if not isinstance(board, Mapping):
+        raise ValueError("each board needs a company, ATS and public identifier")
+    fields = set(board) - {"validated"}
+    base = {"company", "ats"}
+    workday_fields = base | {"tenant", "wd", "site"}
+    provider = board.get("ats")
+    if fields != base | {"slug"} and (provider != "workday" or fields != workday_fields):
+        raise ValueError("each board needs a company, ATS and public identifier")
     if any(not isinstance(value, str) or not value.strip() for value in board.values()):
-        raise ValueError("board company, ats and slug must be non-empty text")
-    provider, slug = board["ats"], board["slug"]
+        raise ValueError("board values must be non-empty text")
+    slug = "/".join(board[field] for field in ("tenant", "wd", "site")) if fields == workday_fields else board["slug"]
     if provider == "workday":
         if not _WORKDAY_SLUG.fullmatch(slug):
             raise ValueError("Workday board slug must have the form tenant/wd1/site")
     elif provider not in _ENDPOINTS or not _SLUG.fullmatch(slug):
         raise ValueError("board needs a supported ATS and a valid public slug")
+    return provider, slug
 
 
 def load_boards(path: str | Path | None = None) -> list[dict[str, str]]:
@@ -69,32 +96,49 @@ def load_boards(path: str | Path | None = None) -> list[dict[str, str]]:
     if not isinstance(boards, list):
         raise ValueError("boards YAML must contain a list named boards")
     for board in boards:
-        _validate_board(board)
+        board_key(board)
     return boards
 
 
 class _PlainText(HTMLParser):
     _blocks = {"p", "br", "li", "ul", "ol", "div", "h1", "h2", "h3", "h4", "tr"}
+    _void = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+             "param", "source", "track", "wbr"}
+    _hidden_style = re.compile(
+        r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)"
+        r"|opacity\s*:\s*0(?:\.0+)?%?)(?=\s*(?:!important|;|$))",
+        re.I,
+    )
 
     def __init__(self):
         super().__init__()
         self.parts: list[str] = []
-        self.hidden: str | None = None
+        self.hidden: list[str] = []
 
     def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style"}:
-            self.hidden = tag
-        elif self.hidden is None and tag in self._blocks:
+        attributes = dict(attrs)
+        hidden = (
+            tag in {"script", "style", "template"}
+            or "hidden" in attributes
+            or (attributes.get("aria-hidden") or "").strip().lower() == "true"
+            or self._hidden_style.search(attributes.get("style") or "")
+        )
+        if self.hidden or hidden:
+            if tag not in self._void:
+                self.hidden.append(tag)
+        elif tag in self._blocks:
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
-        if tag == self.hidden:
-            self.hidden = None
-        elif self.hidden is None and tag in self._blocks:
+        if self.hidden:
+            if tag in self.hidden:
+                last = len(self.hidden) - 1 - self.hidden[::-1].index(tag)
+                del self.hidden[last:]
+        elif tag in self._blocks:
             self.parts.append("\n")
 
     def handle_data(self, data):
-        if self.hidden is None:
+        if not self.hidden:
             self.parts.append(data)
 
 
@@ -109,7 +153,8 @@ def plain_text(value: str | None) -> str:
     parser = _PlainText()
     parser.feed(decoded)
     parser.close()
-    return "\n".join(line for raw in "".join(parser.parts).splitlines() if (line := " ".join(raw.split())))
+    visible = clean_text("".join(parser.parts))
+    return "\n".join(line for raw in visible.splitlines() if (line := " ".join(raw.split())))
 
 
 def _date(value, *, milliseconds: bool = False) -> str | None:
@@ -157,7 +202,7 @@ def _make_job(board, title, url, location, description, posted_at) -> Job:
     job_id = hashlib.sha256(url.encode()).hexdigest()[:24]
     return Job(
         id=job_id, source=board["ats"], company=board["company"], title=title,
-        location=location, url=url, description=description, posted_at=posted_at,
+        location=plain_text(location), url=url, description=description, posted_at=posted_at,
     )
 
 
@@ -194,18 +239,31 @@ def _normalize(board, row) -> Job | None:
     return _make_job(board, title, url, location, description, posted_at)
 
 
-def _request(client: httpx.Client, url: str, *, search_body: dict | None = None):
-    kwargs = {
-        "headers": {"User-Agent": "jobhunt", "Accept": "application/json"},
-        "follow_redirects": False,
-    }
+def _remaining(deadline):
+    seconds = deadline - monotonic()
+    if seconds <= 0:
+        raise BoardTimeout("board timeout")
+    return seconds
+
+
+def _request(client: httpx.Client, url: str, *, deadline=None, search_body: dict | None = None):
+    kwargs = {} if deadline is None else {"timeout": _remaining(deadline)}
     # Workday uses POST solely for read-only searches at its /jobs index.
-    response = (
-        client.get(url, **kwargs) if search_body is None
-        else client.post(url, json=search_body, **kwargs)
-    )
-    response.raise_for_status()
-    return response.json()
+    with client.stream(
+        "GET" if search_body is None else "POST", url, json=search_body,
+        headers={"User-Agent": "jobhunt", "Accept": "application/json"},
+        follow_redirects=False, **kwargs,
+    ) as response:
+        response.raise_for_status()
+        data = bytearray()
+        for chunk in response.iter_bytes():
+            if deadline is not None:
+                _remaining(deadline)
+            data.extend(chunk)
+        payload = json.loads(data)
+        if deadline is not None:
+            _remaining(deadline)
+        return payload
 
 
 def _rows(payload, provider: str) -> list[dict]:
@@ -235,91 +293,163 @@ def _workday_locations(info: dict, summary: str) -> str:
     return _locations(value for value in descriptors if isinstance(value, str)) or summary
 
 
-def _workday_jobs(client, board, search: str) -> list[Job]:
-    tenant, instance, site = board["slug"].split("/")
+def _workday_jobs(client, board, slug, search, deadline):
+    tenant, instance, site = slug.split("/")
     public = f"https://{tenant}.{instance}.myworkdayjobs.com"
     api = f"{public}/wday/cxs/{tenant}/{site}"
     now = datetime.now(timezone.utc)
     listings = {}
+    issues = []
+    expected_total = None
     for offset in range(0, _PAGE_CAP * _PAGE_SIZE, _PAGE_SIZE):
-        payload = _request(client, f"{api}/jobs", search_body={
-            "appliedFacets": {}, "limit": _PAGE_SIZE, "offset": offset, "searchText": search,
-        })
-        rows = _rows(payload, "workday")
-        total = payload.get("total")
-        if type(total) is not int or total < 0 or (offset < total and not rows):
-            raise BoardFetchError("invalid Workday pagination")
+        try:
+            payload = _request(client, f"{api}/jobs", deadline=deadline, search_body={
+                "appliedFacets": {}, "limit": _PAGE_SIZE, "offset": offset, "searchText": search,
+            })
+            rows = _rows(payload, "workday")
+            total = payload.get("total")
+            if type(total) is not int or total < 0 or (offset < total and not rows):
+                raise BoardFetchError("invalid Workday pagination")
+        except (httpx.HTTPError, ValueError) as exc:
+            if not listings:
+                raise
+            issues.append(_failure_reason(exc, fallback="Workday listing page unavailable"))
+            break
+        if expected_total is not None and total != expected_total:
+            issues.append("Workday total changed during pagination")
+        expected_total = total
         for row in rows:
             try:
                 listings.setdefault(_workday_path(row.get("externalPath")), row)
             except BoardFetchError:
+                issues.append("invalid Workday job path")
                 _LOG.warning("Skipped a posting with an invalid Workday job path")
         if offset + _PAGE_SIZE >= total:
             break
     else:
-        _LOG.warning("Workday board %s reached the %s-posting discovery cap", board["slug"], _PAGE_CAP * _PAGE_SIZE)
+        issues.append("Workday listing cap reached")
+    if expected_total != len(listings):
+        issues.append("incomplete Workday listing set")
 
     jobs = []
+    timed_out = False
+    words = search.casefold().split()
     for path, row in listings.items():
+        if words and isinstance(row.get("title"), str):
+            title = plain_text(row["title"]).casefold()
+            if not all(word in title for word in words):
+                continue
         description = ""
         location = row.get("locationsText") or ""
-        try:
-            payload = _request(client, f"{api}{path}")
-            info = payload.get("jobPostingInfo") if isinstance(payload, dict) else None
-            if not isinstance(info, dict):
-                raise BoardFetchError("response has no Workday jobPostingInfo")
-            description = plain_text(info.get("jobDescription"))
-            location = _workday_locations(info, location)
-        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
-            _LOG.warning("Workday detail unavailable for a posting on %s", board["slug"])
+        if not timed_out:
+            try:
+                payload = _request(client, f"{api}{path}", deadline=deadline)
+                info = payload.get("jobPostingInfo") if isinstance(payload, dict) else None
+                if not isinstance(info, dict):
+                    raise BoardFetchError("response has no Workday jobPostingInfo")
+                description = plain_text(info.get("jobDescription"))
+                location = _workday_locations(info, location)
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+                timed_out = isinstance(exc, BoardTimeout)
+                issues.append(_failure_reason(exc, fallback="Workday detail unavailable"))
+                _LOG.warning("Workday detail unavailable for a posting on %s", slug)
         try:
             jobs.append(_make_job(
                 board, row.get("title"), f"{public}/{site}{path}", location,
                 description, _workday_date(row.get("postedOn") or "", now),
             ))
         except (ValueError, TypeError, AttributeError):
-            _LOG.warning("Skipped a malformed Workday posting on %s", board["slug"])
-    return jobs
+            issues.append("malformed Workday posting")
+            _LOG.warning("Skipped a malformed Workday posting on %s", slug)
+    return jobs, issues
 
 
-def fetch_board(client: httpx.Client, board: Mapping[str, str], *, search: str = "") -> list[Job]:
-    """Fetch and normalize public jobs from one board. Search narrows titles."""
-    _validate_board(board)
-    provider = board["ats"]
+def _fetch_board(client, board, provider, slug, search, deadline):
     if provider == "workday":
-        jobs = _workday_jobs(client, board, search)
+        jobs, issues = _workday_jobs(client, board, slug, search, deadline)
     else:
-        payload = _request(client, _ENDPOINTS[provider].format(slug=quote(board["slug"], safe="")))
+        payload = _request(client, _ENDPOINTS[provider].format(slug=quote(slug, safe="")), deadline=deadline)
         jobs = []
-        for row in _rows(payload, provider):
+        issues = []
+        rows = _rows(payload, provider)
+        if provider == "greenhouse" and (meta := payload.get("meta")) is not None:
+            total = meta.get("total", len(rows)) if isinstance(meta, dict) else None
+            if type(total) is not int or total != len(rows):
+                issues.append("incomplete Greenhouse listing set")
+        for row in rows:
+            if deadline is not None and monotonic() >= deadline:
+                issues.append("board timeout")
+                break
             try:
                 job = _normalize(board, row)
                 if job is not None:
                     jobs.append(job)
             except (ValueError, TypeError, AttributeError):
-                _LOG.warning("Skipped a malformed posting on %s:%s", provider, board["slug"])
+                issues.append("malformed posting")
+                _LOG.warning("Skipped a malformed posting on %s:%s", provider, slug)
     words = search.casefold().split()
-    return [job for job in jobs if all(word in job.title.casefold() for word in words)]
+    return [job for job in jobs if all(word in job.title.casefold() for word in words)], issues
+
+
+def fetch_board(client: httpx.Client, board: Mapping[str, str], *, search: str = "") -> list[Job]:
+    """Fetch and normalize public jobs from one board. Search narrows titles."""
+    jobs, _ = _fetch_board(client, board, *board_key(board), search, None)
+    return jobs
+
+
+def _failure_reason(exc, fallback="invalid board response"):
+    if isinstance(exc, (BoardTimeout, httpx.TimeoutException)):
+        return "board timeout"
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, httpx.RequestError):
+        return "board connection failed"
+    return fallback
+
+
+def refresh_boards(
+    client: httpx.Client, boards: Iterable[Mapping[str, str]] | None = None, *,
+    search: str = "", workers: int = 8, board_timeout: float = 15.0, progress=None,
+) -> list[BoardRefresh]:
+    """Fetch boards concurrently and report coverage separately from sightings."""
+    if type(workers) is not int or workers < 1:
+        raise ValueError("Workers must be a positive integer")
+    if not math.isfinite(board_timeout) or board_timeout <= 0:
+        raise ValueError("Board timeout must be a positive number of seconds")
+    search = search.strip()
+    targets = list(boards) if boards is not None else load_boards()
+    keys = [board_key(board) for board in targets]
+
+    def fetch(board, provider, slug):
+        started_at = datetime.now(timezone.utc).isoformat()
+        deadline = monotonic() + board_timeout
+        try:
+            jobs, issues = _fetch_board(client, board, provider, slug, search, deadline)
+        except (httpx.HTTPError, ValueError) as exc:
+            reason = _failure_reason(exc)
+            _LOG.warning("Public board %s:%s unavailable (%s)", provider, slug, reason)
+            return BoardRefresh(provider, slug, "failed", [], reason, started_at)
+        if monotonic() >= deadline:
+            issues.append("board timeout")
+        if issues:
+            return BoardRefresh(provider, slug, "partial", jobs, "; ".join(dict.fromkeys(issues)), started_at)
+        return BoardRefresh(provider, slug, "filtered" if search else "complete", jobs, None, started_at)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(fetch, board, *key) for board, key in zip(targets, keys)]
+        for done, future in enumerate(as_completed(futures), start=1):
+            result = future.result()
+            if progress is not None:
+                progress(done, len(futures), result)
+        return [future.result() for future in futures]
 
 
 def discover(
     client: httpx.Client, boards: Iterable[Mapping[str, str]] | None = None, *, search: str = "",
 ) -> list[Job]:
     """Read public boards concurrently and deduplicate by canonical posting URL."""
-    targets = list(boards) if boards is not None else load_boards()
-    for board in targets:
-        _validate_board(board)
-
-    def fetch(board):
-        try:
-            return fetch_board(client, board, search=search)
-        except (httpx.HTTPError, ValueError) as exc:
-            _LOG.warning("Public board %s:%s unavailable (%s)", board["ats"], board["slug"], type(exc).__name__)
-            return []
-
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        jobs = {}
-        for postings in pool.map(fetch, targets):
-            for job in postings:
-                jobs.setdefault(job.id, job)
+    jobs = {}
+    for result in refresh_boards(client, boards, search=search):
+        for job in result.jobs:
+            jobs.setdefault(job.id, job)
     return list(jobs.values())

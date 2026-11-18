@@ -16,10 +16,22 @@ def build_parser():
     parser = argparse.ArgumentParser(description="Local job application copilot. Never submits.")
     parser.add_argument("--home", type=Path, default=Path("~/.jobhunt"))
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("init", help="Create the profile and local database")
+    init = commands.add_parser("init", help="Create the profile and local database")
+    init.add_argument("--non-interactive", action="store_true")
+    init.add_argument("--role-family", action="append", help="Target role family, repeatable")
+    init.add_argument("--level", choices=("intern", "new grad", "experienced"))
+    init.add_argument("--location", action="append", help="Acceptable location, repeatable")
+    init.add_argument("--remote", action="store_true", help="Include explicitly remote jobs")
+    init.add_argument("--degree-in-progress")
+    init.add_argument("--graduation-date", help="Expected graduation (YYYY-MM or YYYY-MM-DD)")
+    commands.add_parser("doctor", help="Check local setup and show client verification steps")
     find = commands.add_parser("find", help="Fetch public ATS postings")
     find.add_argument("--search", default="", help="Filter postings by title")
     find.add_argument("--boards", type=Path, help="Use a custom public-board YAML file")
+    find.add_argument("--ats", choices=("greenhouse", "lever", "ashby", "workday"))
+    find.add_argument("--limit-boards", type=int)
+    find.add_argument("--workers", type=int, default=8)
+    find.add_argument("--board-timeout", type=float, default=15.0, metavar="SECONDS")
     rank = commands.add_parser("rank", help="Rank stored postings")
     rank.add_argument("job_id", nargs="?")
     queue = commands.add_parser("queue", help="Show ranked, eligible, unapplied postings")
@@ -39,6 +51,51 @@ def build_parser():
     return parser
 
 
+def _prompt(label):
+    print(label, end=" ", file=sys.stderr, flush=True)
+    return input().strip()
+
+
+def _init_setup(args, profile_exists):
+    if profile_exists:
+        return None
+    interactive = not args.non_interactive and sys.stdin.isatty()
+    roles = args.role_family or []
+    level = args.level
+    locations = args.location or []
+    degree = args.degree_in_progress
+    graduation = args.graduation_date
+    if interactive:
+        print("Press Enter to leave an answer blank.", file=sys.stderr)
+        roles = roles or _prompt("Role families (comma separated)").split(",")
+        if not level:
+            level = _prompt("Level (intern, new grad, experienced)")
+            while level and level not in {"intern", "new grad", "experienced"}:
+                level = _prompt("Enter intern, new grad, or experienced")
+        locations = locations or _prompt("Locations (comma separated, include Remote if applicable)").split(",")
+        degree = degree or _prompt("Degree in progress")
+        graduation = graduation or _prompt("Expected graduation (YYYY-MM or YYYY-MM-DD)")
+    if args.remote:
+        locations = [*locations, "Remote"]
+    preferences = {
+        "title_keywords": [role.strip() for role in roles if role.strip()],
+        "levels": [level] if level else [],
+        "locations": [location.strip() for location in locations if location.strip()],
+    }
+    education = {key: value for key, value in {
+        "degree_in_progress": degree, "end": graduation,
+    }.items() if value}
+    return {section: value for section, value in {
+        "preferences": {key: value for key, value in preferences.items() if value},
+        "education": education,
+    }.items() if value}
+
+
+def _progress(done, total, refresh):
+    if done == 1 or done == total or done % 25 == 0:
+        print(f"Boards refreshed: {done}/{total}", file=sys.stderr, flush=True)
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -46,9 +103,18 @@ def main(argv=None):
     try:
         match args.command:
             case "init":
-                result = app.init()
+                result = app.init(_init_setup(args, app.profile_path.exists()))
+            case "doctor":
+                result = app.doctor()
             case "find":
-                result = app.find_jobs(args.search, args.boards)
+                result = app.find_jobs(
+                    args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,
+                    workers=args.workers, board_timeout=args.board_timeout, progress=_progress,
+                )
+                counts = result["boards"]
+                if counts["partial"] or counts["failed"]:
+                    print(f"Board refresh incomplete: {counts['partial']} partial, "
+                          f"{counts['failed']} failed. See issues in the result.", file=sys.stderr)
             case "rank":
                 result = app.rank_jobs(args.job_id)
             case "queue":
@@ -68,7 +134,7 @@ def main(argv=None):
                 create_server(app).run(transport="stdio")
                 return 0
         print(json.dumps(result, indent=2, ensure_ascii=False))
-    except (ValueError, OSError, sqlite3.Error, httpx.HTTPError) as exc:
+    except (ValueError, OSError, EOFError, sqlite3.Error, httpx.HTTPError) as exc:
         print(f"jobhunt: {exc}", file=sys.stderr)
         return 1
     return 0

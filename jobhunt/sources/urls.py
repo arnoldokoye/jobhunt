@@ -1,6 +1,6 @@
 """Canonical public posting links, without network redirects."""
 import re
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 _GREENHOUSE_HOSTS = {"boards.greenhouse.io", "job-boards.greenhouse.io"}
 _LEVER_HOSTS = {"jobs.lever.co", "jobs.eu.lever.co"}
@@ -43,3 +43,70 @@ def canonical_url(url: str) -> str:
     ]
     # A custom employer site may use a fragment to route to its posting.
     return urlunsplit(("https", host, path or "/", urlencode(sorted(filtered)), "" if hosted else parts.fragment))
+
+
+# Browser destinations may use public posting and application hosts only.
+_WORKDAY_HOST = re.compile(r"[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com")
+_POSTING_PATHS = {
+    "greenhouse": re.compile(r"/[a-zA-Z0-9_-]+/jobs/[0-9]+"),
+    "lever": re.compile(r"/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_-]+"),
+    "ashby": re.compile(r"/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_-]+"),
+    "workday": re.compile(r"/[a-zA-Z0-9_-]+/job/[^/]+(?:/[^/]+)*"),
+}
+
+
+def verify_destination(job, url):
+    """Compare a browser URL with the selected posting. Redirect checks are offline."""
+    source = job["source"] if isinstance(job, dict) else job.source
+    expected_url = job["url"] if isinstance(job, dict) else job.url
+
+    def posting_key(value):
+        if re.search(r"[\\\x00-\x20\x7f]", value):
+            return None
+        parts = urlsplit(value)
+        if parts.fragment:
+            return None
+        query = parse_qsl(parts.query, keep_blank_values=True)
+        if source == "greenhouse" and parts.path.rstrip("/") == "/embed/job_app":
+            names = [key for key, _ in query]
+            if names.count("for") != 1 or names.count("token") != 1 or any(
+                key not in {"for", "token", "gh_src", "source", "ref"}
+                and not key.casefold().startswith("utm_")
+                for key in names
+            ):
+                return None
+        if source == "workday" and any(
+            not key.casefold().startswith("utm_")
+            and key.casefold() not in {"source", "ref"}
+            for key, _ in query
+        ):
+            return None
+        # Browsers resolve encoded separators and dot segments differently.
+        for segment in parts.path.split("/"):
+            decoded = unquote(segment)
+            if decoded in {".", ".."} or re.search(r"[/\\%\x00-\x1f\x7f]", decoded):
+                return None
+        normalized = urlsplit(canonical_url(value))
+        host = normalized.hostname
+        known_host = {
+            "greenhouse": host in _GREENHOUSE_HOSTS,
+            "lever": host in _LEVER_HOSTS,
+            "ashby": host == "jobs.ashbyhq.com",
+            "workday": bool(_WORKDAY_HOST.fullmatch(host)),
+        }.get(source, False)
+        if not known_host or not _POSTING_PATHS[source].fullmatch(normalized.path):
+            return None
+        # Tracking aliases are removed by canonical_url. Remaining parameters may change routing.
+        return normalized if not normalized.query else None
+
+    try:
+        expected = posting_key(expected_url)
+        candidate = posting_key(url)
+    except (ValueError, TypeError):
+        expected = candidate = None
+    if expected is not None and candidate == expected:
+        return {"status": "verified", "reason": "The ATS destination matches the selected posting."}
+    return {
+        "status": "needs_user_check",
+        "reason": "The destination could not be verified for the selected ATS posting.",
+    }

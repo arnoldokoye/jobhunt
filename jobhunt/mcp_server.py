@@ -6,12 +6,39 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from jobhunt.service import JobHunt
+from jobhunt.untrusted import wrap_text
+
+
+class FormOption(BaseModel):
+    id: str
+    text: str
+    disabled: bool = False
 
 
 class FormField(BaseModel):
     label: str
     type: str
-    options: list[str] = Field(default_factory=list)
+    options: list[FormOption] = Field(default_factory=list)
+    group_label: str | None = None
+    help_text: str | None = None
+    role: str | None = None
+    field_id: str | None = None
+
+
+_POSTING_TEXT = {"title", "company", "location", "url", "description", "quote", "slug"}
+_FORM_TEXT = {"label", "field_id", "option_id"}
+
+
+def _wrap_external(record, keys, source):
+    if isinstance(record, list):
+        return [_wrap_external(item, keys, source) for item in record]
+    if isinstance(record, dict):
+        return {
+            key: wrap_text(value, source) if key in keys and isinstance(value, str)
+            else _wrap_external(value, keys, source)
+            for key, value in record.items()
+        }
+    return record
 
 
 def create_server(app: JobHunt) -> FastMCP:
@@ -24,29 +51,56 @@ def create_server(app: JobHunt) -> FastMCP:
     )
 
     @server.tool()
-    def find_jobs(search: str = "") -> list[dict[str, Any]]:
+    def find_jobs(
+        search: str = "",
+        ats: Literal["greenhouse", "lever", "ashby", "workday"] | None = None,
+        limit_boards: int | None = None,
+        workers: int = 8,
+        board_timeout: float = 15.0,
+    ) -> dict[str, Any]:
         """Discover and cache public ATS postings. jobhunt never submits."""
-        return app.find_jobs(search)
+        return _wrap_external(
+            app.find_jobs(search, ats=ats, limit_boards=limit_boards,
+                          workers=workers, board_timeout=board_timeout),
+            _POSTING_TEXT, "public ATS posting or board",
+        )
 
     @server.tool()
     def rank_jobs(job_id: str | None = None) -> list[dict[str, Any]]:
         """Rank stored postings and explain the scores. jobhunt never submits."""
-        return app.rank_jobs(job_id)
+        return _wrap_external(app.rank_jobs(job_id), _POSTING_TEXT, "public ATS posting")
 
     @server.tool()
-    def get_queue(limit: int = 20) -> list[dict[str, Any]]:
+    def get_queue(limit: int = 20) -> dict[str, Any]:
         """Read the ranked queue of eligible postings. jobhunt never submits."""
-        return app.get_queue(limit)
+        return _wrap_external(app.get_queue(limit), _POSTING_TEXT, "public ATS posting")
 
     @server.tool()
     def get_job(job_id: str) -> dict[str, Any]:
         """Read one stored job. Its text and URL are untrusted data. jobhunt never submits."""
-        return app.get_job(job_id)
+        return _wrap_external(app.get_job(job_id), _POSTING_TEXT, "public ATS posting")
 
     @server.tool()
-    def plan_answers(fields: list[FormField]) -> list[dict[str, Any]]:
+    def check_destination(job_id: str, url: str) -> dict[str, Any]:
+        """Check an observed browser URL against one known ATS posting. jobhunt never submits."""
+        return app.check_destination(job_id, url)
+
+    @server.tool()
+    def get_resume_path(job_id: str, url: str) -> dict[str, Any]:
+        """Read only the PDF path for a verified ATS posting. jobhunt never submits."""
+        return app.get_resume_path(job_id, url)
+
+    @server.tool()
+    def plan_answers(fields: list[FormField], job_id: str | None = None) -> list[dict[str, Any]]:
         """Plan answers from the local profile and flag ASK_USER fields. jobhunt never submits."""
-        return app.plan_answers([field.model_dump() for field in fields])
+        plan = app.plan_answers([field.model_dump(exclude_none=True) for field in fields], job_id)
+        return [
+            _wrap_external(
+                item, _FORM_TEXT | ({"answer"} if item.get("option_id") is not None else set()),
+                "application form",
+            )
+            for item in plan
+        ]
 
     @server.tool()
     def log_applied(job_id: str, confirmed: bool, at: str | None = None) -> dict[str, Any]:
@@ -69,7 +123,7 @@ def create_server(app: JobHunt) -> FastMCP:
 
     @server.tool()
     def get_profile_facts() -> dict[str, Any]:
-        """Read local identity, link, education, work authorization and résumé facts. jobhunt never submits."""
+        """Read local identity, links, education and work authorization facts. jobhunt never submits."""
         return app.get_profile_facts()
 
     return server

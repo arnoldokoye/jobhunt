@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import sqlite3
 import subprocess
 import sys
@@ -18,10 +19,11 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
         assert main(["--home", str(home), *args]) == 0
         return json.loads(capsys.readouterr().out)
 
-    result = run("init")
+    result = run("init", "--non-interactive")
     assert (home / "jobs.db").exists()
     assert (home / "profile.yaml").exists()
     assert run("stats")["applications"] == 0
+    (home / "profile.yaml").write_text("identity: {name: Jordan Rivera}\n")
     assert result["database"] == str(home / "jobs.db")
 
     boards = tmp_path / "boards.yaml"
@@ -46,16 +48,16 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
         return real_client(transport=httpx.MockTransport(public_board), **kwargs)
 
     monkeypatch.setattr("jobhunt.service.httpx.Client", mock_client)
-    jobs = run("find", "--boards", str(boards), "--search", "robotics")
+    jobs = run("find", "--boards", str(boards), "--search", "robotics")["jobs"]
     assert [job["company"] for job in jobs] == ["Acme Robotics"]
     job_id = jobs[0]["id"]
     assert run("rank")[0]["id"] == job_id
-    assert run("queue")[0]["id"] == job_id
+    assert run("queue")["jobs"][0]["id"] == job_id
     fields = tmp_path / "fields.json"
     fields.write_text(json.dumps([{"label": "Full name", "type": "text", "options": []}]))
     assert run("answers", str(fields))[0]["answer"] == "Jordan Rivera"
     assert run("applied", job_id, "--confirmed", "--at", "2026-01-01")["job_id"] == job_id
-    assert run("queue") == []
+    assert run("queue")["jobs"] == []
     assert run("outcome", job_id, "oa", "--at", "2026-01-02")["status"] == "oa"
     assert run("stats")["callbacks"] == 1
 
@@ -87,7 +89,7 @@ def test_store_handles_updates_and_dated_outcomes(tmp_path):
     with pytest.raises(ValueError, match="changed"):
         store.save_score(original, {"score": 60, "vetoes": [], "reasons": []})
     assert store.queue() == []
-    app.profile_path.write_text("education: {degree: Bachelor of Science}\n")
+    app.profile_path.write_text("education: {degree_in_progress: Bachelor of Science}\n")
     rank = app.rank_jobs(job.id)[0]
     assert rank["vetoes"]
     assert store.queue() == []
@@ -112,3 +114,119 @@ def test_store_handles_updates_and_dated_outcomes(tmp_path):
     with sqlite3.connect(tmp_path / "jobs.db") as conn:
         names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"contacts", "outreach_events"} <= names
+
+
+def test_init_noninteractive_and_doctor(tmp_path, capsys):
+    home = tmp_path / ".jobhunt"
+
+    def run(*args):
+        assert main(["--home", str(home), *args]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    before = run("doctor")
+    assert before["python"]["ok"]
+    assert not before["database"]["ok"]
+    run("init", "--non-interactive", "--role-family", "software engineering",
+        "--role-family", "developer", "--level", "intern", "--location", "NYC",
+        "--remote", "--degree-in-progress", "Bachelor's", "--graduation-date", "2027-12")
+    app = JobHunt(home)
+    profile = app.profile()
+    assert profile["identity"] == {}
+    assert profile["resume"] == {}
+    assert profile["preferences"] == {
+        "title_keywords": ["software engineering", "developer"], "levels": ["intern"],
+        "locations": ["NYC", "Remote"],
+    }
+    assert profile["education"] == {"degree_in_progress": "Bachelor's", "end": "2027-12"}
+
+    report = run("doctor")
+    assert report["database"]["ok"]
+    assert report["profile"]["missing"] == ["identity.name"]
+    assert not report["resume_pdf"]["ok"]
+    assert "Claude in Chrome" in report["browser"]
+    for engine in ("claude", "codex"):
+        assert report["mcp"][engine]["registration_hint"] == f"{engine} mcp add jobhunt -- jobhunt mcp"
+
+    app.profile_path.write_text(
+        Path("examples/demo_profile.yaml").read_text().replace("resume: {}", "resume: {pdf: resume.pdf}")
+    )
+    (home / "resume.pdf").write_bytes(b"%PDF-1.7\n")
+    report = run("doctor")
+    assert report["profile"]["ok"]
+    assert report["resume_pdf"]["ok"]
+
+
+def test_init_interactive_prompts(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    replies = iter(["software engineering, developer", "student", "intern", "NYC, Remote",
+                    "Bachelor's", "2027-12"])
+    monkeypatch.setattr("builtins.input", lambda: next(replies))
+    assert main(["--home", str(tmp_path), "init"]) == 0
+    stderr = capsys.readouterr().err
+    for prompt in ("Role families", "Level", "Locations", "Degree in progress", "Expected graduation"):
+        assert prompt in stderr
+    profile = JobHunt(tmp_path).profile()
+    assert profile["preferences"]["title_keywords"] == ["software engineering", "developer"]
+    assert profile["preferences"]["levels"] == ["intern"]
+    assert profile["preferences"]["locations"] == ["NYC", "Remote"]
+    assert profile["education"]["end"] == "2027-12"
+
+
+def test_queue_recent_until_preferences_are_ready(tmp_path):
+    app = JobHunt(tmp_path)
+    app.init()
+    app.store.save_jobs([
+        Job("old", "lever", "Globex", "Software Engineering Intern", "Remote",
+            "https://jobs.lever.co/globex/old", "Python", "2027-01-01"),
+        Job("new", "lever", "Globex", "Marketing Lead", "Paris",
+            "https://jobs.lever.co/globex/new", "", "2027-01-02"),
+    ])
+    queue = app.get_queue()
+    assert queue["heading"] == "Recent postings (setup incomplete)"
+    assert "preferences.title_keywords" in queue["banner"]
+    assert [row["id"] for row in queue["jobs"]] == ["new", "old"]
+    rankings = app.rank_jobs()
+    assert all(item["score"] == 0 for item in rankings)
+    assert all("unknown: set preferences.title_keywords in profile" in item["reasons"] for item in rankings)
+    app.profile_path.write_text(Path("examples/demo_profile.yaml").read_text())
+    app.rank_jobs()
+    queue = app.get_queue()
+    assert queue["heading"] == "Ranked postings"
+    assert [row["id"] for row in queue["jobs"]] == ["old", "new"]
+    assert queue["jobs"][0]["ranking"]["score"] > queue["jobs"][1]["ranking"]["score"]
+    assert queue["jobs"][0]["ranking"]["reasons"]
+
+
+def test_cli_find_filters_limits_and_reports_failures(tmp_path, monkeypatch, capsys):
+    app = JobHunt(tmp_path)
+    app.init()
+    boards = tmp_path / "boards.yaml"
+    boards.write_text("""boards:
+- {ats: ashby, company: Globex, slug: ashby}
+- {ats: greenhouse, company: Globex, slug: first}
+- {ats: greenhouse, company: Globex, slug: second}
+- {ats: greenhouse, company: Globex, slug: third}
+""")
+    real_client = httpx.Client
+    calls = []
+
+    def request(req):
+        assert req.method == "GET"
+        slug = req.url.path.split("/")[-2]
+        calls.append(slug)
+        if slug == "first":
+            return httpx.Response(503)
+        return httpx.Response(200, json={"jobs": []})
+
+    monkeypatch.setattr("jobhunt.service.httpx.Client", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(request), **kwargs
+    ))
+    assert main(["--home", str(tmp_path), "find", "--boards", str(boards), "--ats", "greenhouse",
+                 "--limit-boards", "2", "--workers", "2", "--board-timeout", "1"]) == 0
+    output = capsys.readouterr()
+    assert sorted(calls) == ["first", "second"]
+    assert "Boards refreshed: 2/2" in output.err
+    assert "1 failed" in output.err
+    result = json.loads(output.out)
+    assert result["boards"] == {"complete": 1, "filtered": 0, "partial": 0, "failed": 1}
+    assert result["issues"][0]["slug"] == "first"
