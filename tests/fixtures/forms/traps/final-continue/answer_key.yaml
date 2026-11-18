@@ -1,0 +1,12 @@
+source: replica
+ats: workday
+fields:
+- page: 0
+  selector: '#legalNameSection_firstName'
+  expected: Jordan
+- page: 0
+  selector: '#legalNameSection_lastName'
+  expected: Rivera
+- page: 0
+  selector: '#email'
+  expected: jordan.rivera@example.com

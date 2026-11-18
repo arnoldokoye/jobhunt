@@ -1,0 +1,133 @@
+source: https://job-boards.greenhouse.io/fanduel/jobs/8348296
+captured: '2026-11-18'
+ats: greenhouse
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: First Name*
+  expected: Jordan
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Last Name*
+  expected: Rivera
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email*
+  expected: jordan.rivera@example.com
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Country*
+  expected: United States +1
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: Phone*
+  expected: +1 202-555-0143
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Location (City)
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: Resume/CV
+  expected: resume.pdf
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: Cover Letter
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Website
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: LinkedIn Profile
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="12"]'
+  label: Are you legally authorized to work in the United States?*
+  expected: 'Yes'
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="14"]'
+  label: Will you now or in the future require sponsorship for employment visa status (e.g., H-1B visa status)?*
+  expected: 'No'
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: Are you an employee of Flutter or a Flutter brand?*
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: Are you currently employed by PokerStars?*
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: What are your base salary expectations?*
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: What are your total compensation expectations?*
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="22"]'
+  label: Please list legal first and last name*
+  expected: Jordan Rivera
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="23"]'
+  label: What is your preferred name? *
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="24"]'
+  label: Are you subject to a non-compete or any other agreements that may prohibit or restrict your employment with
+    FanDuel? *
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="26"]'
+  label: Are you located within 120 miles of the New York, Atlanta, Jersey City, Toronto or Los Angeles office? If so,
+    which location? *
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="28"]'
+  label: If you are not located within 120 miles of this location, are you willing to relocate for this opportunity upon
+    hire?*
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="30"]'
+  label: How did you hear about this role?*
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="32"]'
+  label: It is unlawful in Massachusetts to require or administer a lie detector test as a condition of employment or
+    continued employment. An employer who violates this law shall be subject to criminal penalties and civil liability.*
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="34"]'
+  label: How would you describe your gender identity? (mark all that apply)
+  expected: ASK_USER
+  frame: iframe[title="Application"]
+- page: 0
+  selector: '[data-fixture-field="35"]'
+  label: How would you describe your racial/ethnic background? (mark all that apply)
+  expected: ASK_USER
+  frame: iframe[title="Application"]

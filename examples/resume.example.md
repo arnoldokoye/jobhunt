@@ -5,7 +5,7 @@ jordan.rivera@example.com · +1 202-555-0143
 ## Education
 
 Example State University
-Bachelor of Science in Computer Science, expected May 2028
+Bachelor of Science in Computer Science, expected December 2027
 
 ## Projects
 

@@ -40,6 +40,11 @@ def build_parser():
     tailor.add_argument("job_id")
     tailor.add_argument("--out", type=Path, help="Directory for the tailored files")
     tailor.add_argument("--backend", choices=("claude", "codex"), help="Opt in to model edit proposals")
+    fill = commands.add_parser("fill", help="Fill a verified application and leave it open for review")
+    fill.add_argument("job_id")
+    fill.add_argument("--url")
+    fill.add_argument("--profile-dir", type=Path)
+    fill.add_argument("--dry-run", action="store_true")
     queue = commands.add_parser("queue", help="Show ranked, eligible, unapplied postings")
     queue.add_argument("--limit", type=int, default=20)
     answers = commands.add_parser("answers", help="Plan answers for a JSON array of fields")
@@ -145,6 +150,8 @@ def main(argv=None):
                 result = app.rank_jobs(args.job_id)
             case "tailor":
                 result = app.tailor_resume(args.job_id, args.out, backend=args.backend)
+            case "fill":
+                result = app.fill_form(args.job_id, url=args.url, profile_dir=args.profile_dir, dry_run=args.dry_run)
             case "queue":
                 result = app.get_queue(args.limit)
             case "answers":

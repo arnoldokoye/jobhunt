@@ -47,7 +47,7 @@ def test_stdio_server_tool_contract(tmp_path):
                 assert {tool.name for tool in tools} == {
                     "find_jobs", "rank_jobs", "get_queue", "get_job", "plan_answers",
                     "log_applied", "log_outcome", "get_stats", "get_profile_facts",
-                    "check_destination", "get_resume_path",
+                    "check_destination", "get_resume_path", "fill_form",
                     "tailor_resume", "list_contacts", "log_outreach", "outreach_due",
                 }
                 prohibited = re.compile(
@@ -76,6 +76,11 @@ def test_stdio_server_tool_contract(tmp_path):
                 assert await call("get_resume_path", redirect) == {
                     "status": "needs_user_check", "path": None,
                 }
+
+                report = await call("fill_form", {**redirect, "dry_run": True})
+                assert report["status"] == "needs_user_check"
+                assert not report["pages"]
+                assert report["submit_attempts_blocked"] == report["requests_blocked"] == 0
 
                 posting = await call("get_job", {"job_id": "job-1"})
                 assert_untrusted(posting["title"], "Robotics Intern", "public ATS posting")

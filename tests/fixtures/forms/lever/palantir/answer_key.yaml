@@ -1,0 +1,245 @@
+source: https://jobs.lever.co/palantir/ab7e3425-81d5-4705-a7b5-cd60c8a45cdb/apply
+captured: '2026-11-18'
+ats: lever
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Full name✱
+  expected: Jordan Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email✱
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Phone
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Current location ✱No location found. Try entering a different locationLoading
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: Current company
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: LinkedIn URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: GitHub URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: Portfolio URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: English (ENG)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Spanish (SPA)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: French (FRA)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="12"]'
+  label: German (DEU)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="13"]'
+  label: Japanese (JPN)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="14"]'
+  label: Cantonese (CANT)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="15"]'
+  label: Mandarin (MAN)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: Dutch (NLD)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="17"]'
+  label: Hindi (HIN)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: Arabic (ARA)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="19"]'
+  label: Danish (DAN)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Turkish (TUR)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: Portuguese (POR)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="22"]'
+  label: Hebrew (HEB)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="23"]'
+  label: Swedish (SWE)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="24"]'
+  label: Norwegian (NOR)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="25"]'
+  label: Italian (ITA)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="26"]'
+  label: Vietnamese (VIE)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="27"]'
+  label: Tagalog (TGL)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="28"]'
+  label: Khmer (KHM)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="29"]'
+  label: Hmong (HMN)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="30"]'
+  label: Telugu (TEL)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="31"]'
+  label: Bengali (BNE)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="32"]'
+  label: Marathi (MAR)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="33"]'
+  label: Urdu (URD)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="34"]'
+  label: Gujarati (GUJ)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="35"]'
+  label: Lithuanian (LIT)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="36"]'
+  label: Korean (KOR)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="37"]'
+  label: American Sign Language (ASL)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="38"]'
+  label: British Sign Language (BSL)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="39"]'
+  label: Choose not to disclose
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="40"]'
+  label: Polish
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="41"]'
+  label: Other
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="42"]'
+  label: Preferred Name | What would you like us to call you?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="43"]'
+  label: Name Pronunciation | How do you pronounce your name?
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[1c719ca9-5069-4afe-9e82-39ca420e0edb][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[1c719ca9-5069-4afe-9e82-39ca420e0edb][field1]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="48"]'
+  label: cards[3da58b41-acf5-40a1-945e-c7f047ef8050][field0]
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="49"]'
+  label: cards[a6197d84-549e-4a91-8bb0-6af972510013][field0]
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[f30bc442-2120-4db9-b5ac-2f9bf563cad9][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[f30bc442-2120-4db9-b5ac-2f9bf563cad9][field1]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="54"]'
+  label: cards[3b373c5b-b2f7-4d2c-b330-c70733ef9f20][field0]
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="55"]'
+  label: Describe your experience designing and implementing a backend service to support a complex/new user workflow
+    requirement, and/or a way you improved user experience through backend optimizations.✱
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="56"]'
+  label: What has been your favorite project or proudest accomplishment? Why?✱
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="57"]'
+  label: Why do you want to work at Palantir?✱
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[73796cde-fc01-4758-9002-c85155f3503d][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[3fd0c7ef-7ec1-4475-a325-d9941e7ca87c][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[3fd0c7ef-7ec1-4475-a325-d9941e7ca87c][field1]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="64"]'
+  label: Additional information
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="65"]'
+  label: Veteran status
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="66"]'
+  label: Disability status
+  expected: ASK_USER

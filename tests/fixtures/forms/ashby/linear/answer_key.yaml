@@ -1,0 +1,64 @@
+source: https://jobs.ashbyhq.com/linear/d3bc1ced-3ce4-4086-a050-555055dbb1ff/application
+captured: '2026-11-18'
+ats: ashby
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: Autofill from resume
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Name
+  expected: Jordan Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Resume
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Cover letter
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: Github
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: LinkedIn
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: X
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: What country are you based in?
+  expected: United States
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Notice Period
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: What would you want to work on? Tell us about the features you would want to implement in your first month.
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="12"]'
+  label: Tell us of a time you had to put your PM hat on to solve a complex product problem.
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="13"]'
+  label: What are you extremely good at? What could you teach the team?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="14"]'
+  label: 'Has someone at Linear referred you for this role? If so, please include their name here:'
+  expected: ASK_USER
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="9fd0020d-14f0-47f3-b076-f31e5eaa8295"])
+  label: Are you based in a EU or equivalent timezone?
+  expected: ASK_USER

@@ -1,0 +1,86 @@
+source: https://jobs.ashbyhq.com/notion/1fc309c8-da20-4ff2-84c7-8b863ece2b0a/application
+captured: '2026-11-18'
+ats: ashby
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: Autofill from resume
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Full Name
+  expected: Jordan Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Phone
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Location
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: Resume
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: LinkedIn Profile
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="3811e366-a8aa-4e7e-92a3-bb95936d4902_b0a5aba8-dbb7-41a9-b548-f72cc3e48956"]
+  label: What pronouns would you like our team to use when addressing you?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="14"]'
+  label: LinkedIn
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="15"]'
+  label: Glassdoor
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: Notion Blog
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="17"]'
+  label: Notion Employee
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: Notion Website
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="19"]'
+  label: Billboard/Outdoor Ads
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Conference or Meetup
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="14060637-b3fd-45db-89f0-55e9380b37da__systemfield_eeoc_gender"]
+  label: Gender
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="14060637-b3fd-45db-89f0-55e9380b37da__systemfield_eeoc_race"]
+  label: Race
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="14060637-b3fd-45db-89f0-55e9380b37da__systemfield_eeoc_veteran_status"]
+  label: Veteran Status
+  expected: ASK_USER
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="e01a85db-feaa-42b3-a9ad-69b1dcbbab3f"])
+  label: We work from our offices on Mondays, Tuesdays, and Thursdays (Anchor Days). If you need an accommodation, we’ll
+    partner with you and explore reasonable options consistent with applicable law. Are you able to commit to working
+    from one of our offices on Anchor Days each week?
+  expected: ASK_USER
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="790b5934-74f5-46f5-897a-675b7f37f2f3"])
+  label: Will you now or in the future require Notion to sponsor an immigration case in order to employ you?
+  expected: 'No'

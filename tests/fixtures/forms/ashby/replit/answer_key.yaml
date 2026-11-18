@@ -1,0 +1,92 @@
+source: https://jobs.ashbyhq.com/replit/659a8e1e-69ba-44c0-a632-96665051a3e8/application
+captured: '2026-11-18'
+ats: ashby
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: Autofill from resume
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Full Name
+  expected: Jordan Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Phone Number
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Resume
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: Replit Profile URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: Linkedin Profile URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Portfolio URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: Github Profile URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: Location
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: What excites you about Replit?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: If you want to share something you built with Replit please share below.
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="3f8fb4ad-f9d0-4250-b87e-4ce1d35e6749_15472de4-f47a-4806-83ce-c3e2d4037ea1"]
+  label: How many years of relevant professional experience do you have?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: What is your desired salary range?
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="030371d5-a714-40a8-9bd0-5cae85f174e1__systemfield_eeoc_gender"]
+  label: Gender
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="030371d5-a714-40a8-9bd0-5cae85f174e1__systemfield_eeoc_race"]
+  label: Race
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="030371d5-a714-40a8-9bd0-5cae85f174e1__systemfield_eeoc_veteran_status"]
+  label: Veteran Status
+  expected: ASK_USER
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="f0f79fa8-eb5c-4982-be3f-c23062000609"])
+  label: Are you able to work from our Foster City, CA HQ 3 days per week?
+  expected: ASK_USER
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="d5f11609-c2b0-4163-9bef-e71d2d29ba36"])
+  label: If not currently in the Bay Area, are you willing to relocate near our Foster City, CA Office?
+  expected: ASK_USER
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="de3249cd-768e-4e82-83ac-bf0dade70657"])
+  label: Are you at least 18 years of age?
+  expected: ASK_USER
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="5044a612-4996-452a-a2cb-53d95125899b"])
+  label: Are you legally authorized to work in the United States?
+  expected: 'Yes'
+- page: 0
+  selector: .ashby-application-form-input-yesno:has(input[name="eb6f6616-ae08-47ae-838e-48078a592b2e"])
+  label: Will you now, or in the future, require sponsorship for employment visa status (e.g. H-1B visa status)?
+  expected: 'No'

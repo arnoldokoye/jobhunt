@@ -1,0 +1,48 @@
+source: replica
+ats: workday
+fields:
+- page: 0
+  selector: '#legalNameSection_firstName'
+  expected: Jordan
+- page: 0
+  selector: '#legalNameSection_lastName'
+  expected: Rivera
+- page: 0
+  selector: '#email'
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '#phone-number'
+  expected: +1 202-555-0143
+- page: 0
+  selector: '#addressSection_addressLine1'
+  expected: ASK_USER
+- page: 0
+  selector: '#addressSection_city'
+  expected: ASK_USER
+- page: 0
+  selector: '#addressSection_postalCode'
+  expected: ASK_USER
+- page: 0
+  selector: '#countryDropdown'
+  expected: United States
+- page: 1
+  selector: '#file-upload'
+  expected: resume.pdf
+- page: 1
+  selector: '#linkedin'
+  expected: ASK_USER
+- page: 2
+  selector: '#work-authorization'
+  expected: 'Yes'
+- page: 2
+  selector: '#sponsorship'
+  expected: 'No'
+- page: 2
+  selector: '#privacy-policy'
+  expected: ASK_USER
+- page: 3
+  selector: '#gender'
+  expected: ASK_USER
+- page: 3
+  selector: '#veteran-status'
+  expected: ASK_USER

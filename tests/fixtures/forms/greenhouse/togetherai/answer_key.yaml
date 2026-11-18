@@ -1,0 +1,77 @@
+source: https://job-boards.greenhouse.io/togetherai/jobs/5186628007
+captured: '2026-11-18'
+ats: greenhouse
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: First Name*
+  expected: Jordan
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Last Name*
+  expected: Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Preferred First Name
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Email*
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Country*
+  expected: United States +1
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Phone*
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: Location (City)*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: Cover Letter
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="12"]'
+  label: School
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="13"]'
+  label: Degree
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="14"]'
+  label: Discipline
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="15"]'
+  label: Start date year
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: End date year
+  expected: '2027'
+- page: 0
+  selector: '[data-fixture-field="17"]'
+  label: LinkedIn Profile*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: Are you willing to work four days per week in our San Francisco office? *
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="19"]'
+  label: Are you currently based in the Bay Area?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: Will you require sponsorship to work in the United States of America either now or at any point in the future?
+    *
+  expected: 'No'

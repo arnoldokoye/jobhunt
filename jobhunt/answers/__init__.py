@@ -9,16 +9,20 @@ from jobhunt.untrusted import clean_text, is_suspicious
 
 # Match entire labels. A phrase within a longer question may change the meaning.
 _LABELS = {
-    "identity.name": r"(?:(?:candidate|applicant|your) )?(?:(?:full|legal) ){0,2}name(?: \(as it appears on (?:your )?(?:id|resume)\))?",
+    "identity.name": r"(?:(?:candidate|applicant|your) )?(?:(?:full|legal) ){0,2}name(?: \(as it appears on (?:your )?(?:id|resume)\))?|(?:please )?list (?:your )?legal first and last name",
     "identity.first_name": r"(?:legal )?(?:first(?: \(given\))?|given) name",
     "identity.middle_name": r"(?:legal )?middle name",
     "identity.last_name": r"(?:legal )?(?:last|family|sur) ?name",
-    "identity.email": r"(?:contact |personal )?e[ -]?mail(?: address)?",
+    "identity.email": r"(?:confirm (?:your )?|contact |personal )?e[ -]?mail(?: address)?",
     "identity.phone": r"(?:(?:primary|mobile|cell|contact|home) )?(?:phone|telephone)(?: number)?",
     "identity.location": r"(?:current )?location|(?:where (?:are you based|do you currently live))|city and state",
     "identity.city": r"(?:current )?city|city/town",
     "identity.state": r"(?:current )?(?:state|province|state/province|state or province)",
-    "identity.country": r"(?:current )?country(?: of residence)?",
+    "identity.country": (
+        r"(?:current )?country(?: of residence)?|what country are you based in|"
+        r"are you currently based in any of these countries\? please note these are the only countries where "
+        r"we are accepting applications"
+    ),
     "identity.postal_code": r"(?:zip|postal|zip/postal) code",
     "links.linkedin": r"linkedin(?: profile)?(?: (?:url|link))?",
     "links.github": r"github(?: profile)?(?: (?:url|link))?",
@@ -156,7 +160,7 @@ def _normalized(text):
 
 
 def _question(label):
-    return re.sub(r"\s*\((?:required|optional|select one)\)$", "", label.strip(" *?:."), flags=re.I)
+    return re.sub(r"\s*\((?:required|optional|select one)\)$", "", label.strip(" *✱✳?:."), flags=re.I)
 
 
 def _question_key(question):
@@ -177,6 +181,7 @@ def _country(text):
 
 
 def _authorization_question(question):
+    question = re.sub(r" either now or at any point in the future$", "", question, flags=re.I)
     key = _question_key(question)
     if key and key.startswith("work_authorization."):
         return key, None, False
@@ -222,7 +227,7 @@ def _work_history_value(profile, company, employer):
     return None, parent
 
 
-def _choice(options, answer, key):
+def _choice(options, answer, key, *, phone=""):
     value = ("Yes" if answer else "No") if type(answer) is bool else str(answer)
     canonical = _normalized(value)
     accepted = {canonical}
@@ -230,7 +235,15 @@ def _choice(options, answer, key):
         accepted.update(next((group for group in _DEGREES if canonical in group), set()))
     if type(answer) is bool:
         accepted.update(_BOOLEAN_OPTIONS.get(key, {}).get(answer, set()))
-    matches = [option for option in options if not option["disabled"] and _normalized(option["text"]) in accepted]
+    country = _country(value) if key == "identity.country" else None
+    if country == "US" and re.match(r"^\+1(?:\D|\d{10}\b)", phone.strip()):
+        accepted.add("united states +1")
+    matches = [
+        option for option in options
+        if not option["disabled"] and (
+            _normalized(option["text"]) in accepted or (country and _country(option["text"]) == country)
+        )
+    ]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -339,6 +352,8 @@ def _field_fact(label, group, help_text, profile, employer):
         return "standing_answers.worked_here_before", answer, source
 
     key = _question_key(question)
+    if not key and _normalized(group) == "education" and _normalized(question) == "end date year":
+        key = "education.end"
     if not key:
         return None, None, None
     section, field = key.split(".")
@@ -404,7 +419,7 @@ def _plan_field(field, profile, never_fill, employer):
         if value is None:
             return _ask(label, "The profile lacks the requested date detail.")
     if field_type in _CHOICES:
-        option = _choice(options, value, key)
+        option = _choice(options, value, key, phone=profile.get("identity", {}).get("phone", ""))
         if option is None:
             return _ask(label, "No unambiguous enabled option ID matches the profile.")
         return _filled(label, option["text"], source, option["id"])
@@ -413,6 +428,9 @@ def _plan_field(field, profile, never_fill, employer):
     if key == "standing_answers.non_compete":
         return _ask(label, "Non-compete answers require an explicit offered choice.")
     answer = ("Yes" if value else "No") if type(value) is bool else str(value)
+    if (key == "identity.country" and value == "US"
+            and _normalized(_question(label)) == "what country are you based in"):
+        answer = "United States"
     if field_type == "number" and not re.fullmatch(r"\d+(?:\.\d+)?", answer):
         return _ask(label, "The profile answer does not fit this number field.")
     return _filled(label, answer, source)

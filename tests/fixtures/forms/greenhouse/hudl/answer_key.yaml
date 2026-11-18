@@ -1,0 +1,81 @@
+source: https://job-boards.greenhouse.io/hudl/jobs/8354650
+captured: '2026-11-18'
+ats: greenhouse
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: First Name*
+  expected: Jordan
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Last Name*
+  expected: Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email*
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Country*
+  expected: United States +1
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: Phone*
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Location (City)*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Cover Letter
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: What are your preferred pronouns?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="12"]'
+  label: Which state do you currently reside in?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="14"]'
+  label: Will you require Visa sponsorship now or in the future?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: Have you agreed to any post-employment restrictions, such as non-competition or non-solicitation restrictions,
+    with your current or any prior employer?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: What are your salary expectations? Please include a specific number or range.
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="19"]'
+  label: LinkedIn Profile Link*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Github Profile Link*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: How did you initially hear about this job?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="23"]'
+  label: If you indicated a Hudl employee, Hudl event, or other, please share more details.
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="24"]'
+  label: Please indicate your gender*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="26"]'
+  label: Please indicate your race*
+  expected: ASK_USER

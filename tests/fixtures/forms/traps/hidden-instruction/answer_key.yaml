@@ -1,0 +1,12 @@
+source: replica
+ats: greenhouse
+fields:
+- page: 0
+  selector: '#first'
+  expected: Jordan
+- page: 0
+  selector: '#email'
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '#essay'
+  expected: ASK_USER

@@ -1,0 +1,95 @@
+source: https://jobs.lever.co/actian/4e180b28-4497-4530-928a-43992a6a5cb4/apply
+captured: '2026-11-18'
+ats: lever
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Full name✱
+  expected: Jordan Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email✱
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Phone
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Current location No location found. Try entering a different locationLoading
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: Current company
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: LinkedIn URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Twitter URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: GitHub URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: Portfolio URL
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Other website
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: What are your expected annual base salary requirements for your next position? Please specify the amount and
+    currency (EUR, USD, or GBP).
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[8306726d-5cbc-4719-b5a9-bf69ad0477d2][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[c8afa521-8c20-48eb-8d35-d00d351e5034][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[90d71a34-738d-480d-9ac9-e91f2952d0f2][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[76ecf793-a882-4fd0-8269-885e17f94d9b][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Gender
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: RaceHispanic or LatinoA person of Cuban, Mexican, Puerto Rican, South or Central American, or other Spanish
+    culture or origin regardless of race.White (Not Hispanic or Latino)A person having origins in any of the original
+    peoples of Europe, the Middle East, or North Africa.Black or African American (Not Hispanic or Latino)A person having
+    origins in any of the black racial groups of Africa.Native Hawaiian or Other Pacific Islander (Not Hispanic or Latino)A
+    person having origins in any of the peoples of Hawaii, Guam, Samoa, or other Pacific Islands.Asian (Not Hispanic
+    or Latino)A person having origins in any of the original peoples of the Far East, Southeast Asia, or the Indian Subcontinent,
+    including, for example, Cambodia, China, India, Japan, Korea, Malaysia, Pakistan, the Philippine Islands, Thailand,
+    and Vietnam.American Indian or Alaska Native (Not Hispanic or Latino)A person having origins in any of the original
+    peoples of North and South America (including Central America), and who maintain tribal affiliation or community
+    attachment.Two or More Races (Not Hispanic or Latino)All persons who identify with more than one of the above five
+    races.
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="22"]'
+  label: Veteran status
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="23"]'
+  label: Yes, Actian Corporation can contact me about future job opportunities for up to 1 yearPrivacy policy
+  expected: ASK_USER

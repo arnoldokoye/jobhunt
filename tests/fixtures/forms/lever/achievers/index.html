@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Achievers - Intermediate Software Engineer (Frontend/UI)</title>
+<style>
+body {font: 16px/1.5 system-ui, sans-serif; max-width: 55rem; margin: 2rem auto; padding: 1rem; color: #202938}
+h1, h2, h3 {line-height: 1.2}
+fieldset {margin: .8rem 0; padding: .9rem; border: 1px solid #bdcbd9}
+label {font-weight: 500}
+input, textarea, select, button {font: inherit}
+input:not([type=radio],[type=checkbox]), textarea, select {padding: .4rem; max-width: 100%}
+textarea {display: block; width: 96%; min-height: 4rem}
+button {padding: .35rem .7rem}
+.field-wrapper, .application-question, .ashby-application-form-field-entry {margin-bottom: .8rem}
+.application-field {margin-bottom: .65rem}
+.visually-hidden, .sr-only {position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0}
+[hidden], .iti__hide, [aria-hidden=true] {display:none!important}
+.select__control {border: 1px solid #bdcbd9; border-radius: .25rem; padding: .35rem}
+.select__control input[role=combobox] {min-height: 1.5rem}
+[data-offline-list] {max-height: 14rem; overflow-y: auto; padding: .25rem; border: 1px solid #bdcbd9; background: white; max-width: 28rem}
+[data-offline-list] [role=option] {padding: .25rem; cursor: pointer}
+[data-offline-list] [role=option]:hover, [data-offline-list] [role=option]:focus {background: #e6f1ff}
+[data-fixture-field].ashby-application-form-input-autocomplete {min-height: 1.25rem}
+.ashby-application-form-field-entry label {display: block}
+.ashby-application-form-input-radio-group-option label,
+.ashby-application-form-input-checkbox-group-option label {display: inline}
+.ashby-application-form-input-yesno-option[aria-pressed=true] {background: #d7e7fb}
+oc-personal-information, oc-oneclick-form, oc-input, oc-resume, oc-education, oc-experience {display: block; margin: .7rem 0}
+</style>
+<main>
+<h1>Achievers - Intermediate Software Engineer (Frontend/UI)</h1><p>Achievers</p>
+<form id="application-form" enctype="multipart/form-data" method="post" action="/__benchmark_submit"><div class="section page-centered application-form"><h4>Submit your application</h4><ul><li class="application-question awli-application-row"><div class="application-label">LinkedIn profile</div><div class="application-field"><div class="awli-button-container"><button type="button" class="template-btn-utility awli-button awli-v3 state-loading"><div class="loading"><span class="ml2">Loading...</span></div>
+<div class="ready"><span class="ml2">Apply with LinkedIn</span></div>
+<div class="completed"><span class="ml2">Profile added</span></div>
+</button><p class="awli-disclaimer font-size-small">Authorize sharing of selected<br>LinkedIn profile details to<br>auto-complete this form. <a class="learn-more-link bold text-decoration-none" target="_blank">Learn more</a></p>
+<span class="IN-widget" style="display: inline-block; line-height: 1; vertical-align: bottom; padding: 0px; margin: 0px; text-indent: 0px;"></span><div class="iframe-mask button-mask"></div>
+</div></div>
+</li><li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div>
+<div class="application-field"><a class="postings-btn template-btn-utility visible-resume-upload"><span class="filename"></span><span class="default-label">ATTACH RESUME/CV</span><input class="application-file-input invisible-resume-upload" id="resume-upload-input" name="resume" tabindex="-1" type="file" data-fixture-field="0"></a><span class="resume-upload-failure"><div class="resume-upload-label">Couldn't auto-read resume.</div></span><span class="resume-upload-working"><div class="loading-indicator"></div>
+<div class="resume-upload-label">Analyzing resume...</div></span><span class="resume-upload-success"><div class="loading-indicator completed"></div>
+<div class="resume-upload-label">Success!</div></span></div>
+</label><span class="resume-upload-oversize"><p class="error-message">File exceeds the maximum upload size of <b>100MB</b>. Please try a smaller size.</p></span></li>
+<li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div>
+<div class="application-field"><input type="text" name="name" required="" data-fixture-field="1"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div>
+<div class="application-field"><input name="email" type="email" pattern="[a-zA-Z0-9.#$%&amp;'*+\/=?^_`{|}~][a-zA-Z0-9.!#$%&amp;'*+\/=?^_`{|}~-]*@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*" required="" data-fixture-field="2"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">Phone <span class="required">✱</span></div>
+<div class="application-field"><input type="text" name="phone" required="" data-fixture-field="3"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div>
+<div class="application-field"><input class="location-input" id="location-input" type="text" maxlength="100" name="location" required="" data-fixture-field="4"><div class="momentum-body flex flex-column items-start width-full height-auto bg-gray-800 text-gray-200 rounded dropdown-container"><div class="dropdown-results width-full cursor-pointer"></div>
+<div class="dropdown-no-results width-full break-word py1 px2 pointer-events-none">No location found. Try entering a different location</div><div class="dropdown-loading-results width-full break-word height-full py1 px2 pointer-events-none"><div class="theme-inverse items-center"><span>Loading</span></div>
+</div></div>
+</div></label>
+</li><li class="application-question"><label><div class="application-label">Current company <span class="required">✱</span></div>
+<div class="application-field"><input type="text" name="org" required="" data-fixture-field="5"></div>
+</label></li>
+</ul></div>
+<div class="section page-centered application-form"><h4>Links</h4><ul><li class="application-question"><label><div class="application-label">LinkedIn URL<span class="required">✱</span></div>
+<div class="application-field"><input type="text" name="urls[LinkedIn]" required="" data-fixture-field="6"></div>
+</label></li>
+</ul></div>
+<div class="section page-centered application-form"><h4>Achievers Mandatory Screening Questions</h4><ul><li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Are you legally entitled to work in the country you are applying for?<span class="required">✱</span></div>
+</div><div class="application-field full-width required-field"><ul><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field0]" value="Yes" required="required" data-fixture-field="7"><span class="application-answer-alternative">Yes</span></label>
+</li><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field0]" value="No" required="required" data-fixture-field="8"><span class="application-answer-alternative">No</span></label>
+</li></ul>
+</div></div>
+</li><li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Do you now or will you in the future require sponsorship from an employer to work in the country for which you are applying?<span class="required">✱</span></div>
+</div><div class="application-field full-width required-field"><ul><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field1]" value="Yes" required="required" data-fixture-field="9"><span class="application-answer-alternative">Yes</span></label>
+</li><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field1]" value="No" required="required" data-fixture-field="10"><span class="application-answer-alternative">No</span></label>
+</li></ul>
+</div></div>
+</li><li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Are you willing to go through a background check (which includes: employment, education, and criminal verification) at the time an offer is extended?<span class="required">✱</span></div>
+</div><div class="application-field full-width required-field"><ul><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field2]" value="Yes" required="required" data-fixture-field="11"><span class="application-answer-alternative">Yes</span></label>
+</li><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field2]" value="No" required="required" data-fixture-field="12"><span class="application-answer-alternative">No</span></label>
+</li></ul>
+</div></div>
+</li><li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">How did you hear about this opportunity?<span class="required">✱</span></div>
+</div><div class="application-field full-width required-field"><div class="application-dropdown"><select name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field3]" required="" data-fixture-field="13"><option value="">Select the following</option><option value="Glassdoor">Glassdoor</option><option value="Achievers Career Page">Achievers Career Page</option><option value="LinkedIn">LinkedIn</option><option value="Indeed">Indeed</option><option value="Networking Event">Networking Event</option><option value="Other">Other</option></select></div>
+</div></div>
+</li><li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Are you comfortable working in a hybrid work arrangement 2-3 days  a week, which involves a combination of remote work and in-office collaboration? (for roles posted as hybrid only)<span class="required">✱</span></div>
+</div><div class="application-field full-width required-field"><ul><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field4]" value="Yes" required="required" data-fixture-field="14"><span class="application-answer-alternative">Yes</span></label>
+</li><li><label><input type="radio" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field4]" value="No" required="required" data-fixture-field="15"><span class="application-answer-alternative">No</span></label>
+</li></ul>
+</div></div>
+</li><li class="application-question custom-question"><div><div class="application-label full-width textarea"><div class="text">Please provide your salary range requirements:<span class="required">✱</span></div>
+</div><div class="application-field full-width required-field"><textarea class="card-field-input" name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field5]" required="required" data-fixture-field="16"></textarea></div>
+</div></li>
+</ul></div>
+<div class="section page-centered application-form" id="countrySurvey_4c770bc7-dda8-48cf-8ecb-5141fa084257_5ee25494-c13b-4480-a90f-e2b05284c3da_cbbc7c32-9de2-4e04-952b-65b229c32499_babc1735-a6de-40f5-adbf-d9899c5c31b0_2e19ed36-f392-42fe-9fe2-a603a09500d8_4ca08c6e-d6e5-48d8-bc9f-f273ceae0284_8b7e6225-62a5-4d63-9021-90eed7cfcc9c_10eeafcd-13ee-441e-8200-b13ed87dd2fd_79547c69-9993-442d-a25d-98ee40a75d7c_9f8bfe82-e7e9-4b2e-a643-428f4d07b2f7
+
+"><hr><h4>Demographic Survey for Achievers</h4><p>We invite you to complete this optional survey to help us evaluate our diversity and inclusion efforts. Submission of the information on this form is strictly voluntary and refusal to provide it will not subject you to any adverse treatment or affect your job application. Information obtained will be kept separate from your name or job application. This information will be kept secure and confidential and will be used solely to evaluate our diversity and inclusion efforts.</p><ul><li class="application-question"><div class="application-label full-width multiple-select"><div class="text">I identify my ethnicity as</div><p class="description">Select all that apply</p></div>
+<div class="application-field full-width"><ul><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="White / Caucasian" data-fixture-field="17"><span class="application-answer-alternative">White / Caucasian</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Hispanic, Latino, or Spanish origin" data-fixture-field="18"><span class="application-answer-alternative">Hispanic, Latino, or Spanish origin</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Black or African American" data-fixture-field="19"><span class="application-answer-alternative">Black or African American</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Asian" data-fixture-field="20"><span class="application-answer-alternative">Asian</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Native Hawaiian or other Pacific Islander" data-fixture-field="21"><span class="application-answer-alternative">Native Hawaiian or other Pacific Islander</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Indigenous Peoples, First Nations, Native American, or Alaska Native" data-fixture-field="22"><span class="application-answer-alternative">Indigenous Peoples, First Nations, Native American, or Alaska Native</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Middle Eastern or North African" data-fixture-field="23"><span class="application-answer-alternative">Middle Eastern or North African</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Some other race, ethnicity, or origin" data-fixture-field="24"><span class="application-answer-alternative">Some other race, ethnicity, or origin</span></label>
+</li><li><label><input type="checkbox" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field0]" value="Prefer not to disclose" data-fixture-field="25"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li></ul>
+</div></li>
+<li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What gender do you identify as?</div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field1]" value="Female" data-fixture-field="26"><span class="application-answer-alternative">Female</span></label>
+</li><li><label><input type="radio" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field1]" value="Male" data-fixture-field="27"><span class="application-answer-alternative">Male</span></label>
+</li><li><label><input type="radio" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field1]" value="Non-binary" data-fixture-field="28"><span class="application-answer-alternative">Non-binary</span></label>
+</li><li><label><input type="radio" name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field1]" value="Prefer not to disclose" data-fixture-field="29"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li></ul>
+</div></li>
+</ul></div>
+<div class="section page-centered application-form"><hr><ul><li class="application-question"><div class="application-field full-width"><ul><li><label><input type="checkbox" name="consent[marketing]" value="1" data-fixture-field="30"><p class="application-answer-alternative">Yes, Achievers can contact me about future job opportunities for up to 1 year<br><a target="_blank" class="link"><small>Privacy policy</small></a></p>
+</label></li>
+</ul></div>
+</li></ul>
+</div><div class="section page-centered application-form last-section-apply"><button id="btn-submit" type="button" class="postings-btn template-btn-submit hex-color">Submit application</button></div>
+</form>
+</main>
+</html>

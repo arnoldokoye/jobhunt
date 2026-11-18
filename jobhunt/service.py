@@ -138,6 +138,14 @@ class JobHunt:
     def outreach_due(self, at=None):
         return self.database().outreach_due(at)
 
+    def fill_form(self, job_id, *, url=None, profile_dir=None, dry_run=False, _headless=False, _observe=None):
+        # Resolve the selected job before starting the browser worker.
+        self.get_job(job_id)
+        from jobhunt.form_fill import fill_form
+
+        return fill_form(self, job_id, url=url, profile_dir=profile_dir, dry_run=dry_run,
+                         headless=_headless, observe=_observe)
+
     def check_destination(self, job_id, url):
         return verify_destination(self.get_job(job_id), url)
 
@@ -209,8 +217,8 @@ class JobHunt:
             for engine in ("claude", "codex")
         }
         report["browser"] = (
-            "Verify Claude in Chrome pairing or browser access in the active Codex session. "
-            "Open a public page and check PDF access before filling. Local checks cannot inspect client permissions."
+            "Install Chromium with 'python -m playwright install chromium' for jobhunt fill. "
+            "Verify access to Claude in Chrome or the Codex browser if you use it for manual fallback."
         )
         return report
 

@@ -1,0 +1,115 @@
+source: https://job-boards.greenhouse.io/vercel/jobs/6210353004
+captured: '2026-11-18'
+ats: greenhouse
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: First Name*
+  expected: Jordan
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Last Name*
+  expected: Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email*
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Country*
+  expected: United States +1
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: Phone*
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Location (City)*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Cover Letter
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: Are you currently based in any of these countries? Please note these are the only countries where we are accepting
+    applications*
+  expected: United States
+- page: 0
+  selector: '[data-fixture-field="13"]'
+  label: Will you require Visa Sponsorship now, or in the future?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="15"]'
+  label: 'Your authorization to work in the country where you live. Please choose the option that describes your work
+    authorization.
+
+    *'
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="17"]'
+  label: 'Do you live in one of the following states?
+
+    Alabama, Alaska, Delaware, Kansas, Maine, Mississippi, Montana, Nebraska, New Mexico, North Dakota, South Dakota,
+    West Virginia, or Wyoming.*'
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="19"]'
+  label: LinkedIn Profile
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Twitter
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: Github
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="22"]'
+  label: Website
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="23"]'
+  label: Where did you first hear about this role?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="25"]'
+  label: By submitting my application, I acknowledge that I have read and understand Vercel’s Job Applicant Privacy Notice
+    - https://vercel.com/legal/job-applicant-privacy-notice *
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="27"]'
+  label: Please double-check all the information provided above. Ensuring accuracy is crucial, as any errors or omissions
+    may impact the review of your application.*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="29"]'
+  label: How would you describe your gender identity? (mark all that apply)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="30"]'
+  label: How would you describe your racial/ethnic background? (mark all that apply)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="31"]'
+  label: How would you describe your sexual orientation? (mark all that apply)
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="32"]'
+  label: Do you identify as transgender?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="33"]'
+  label: Do you have a disability or chronic condition (physical, visual, auditory, cognitive, mental, emotional, or
+    other) that substantially limits one or more of your major life activities, including mobility, communication (seeing,
+    hearing, speaking), and learning?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="34"]'
+  label: Are you a veteran or active member of the United States Armed Forces?
+  expected: ASK_USER

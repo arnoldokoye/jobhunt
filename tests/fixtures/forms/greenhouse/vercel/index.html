@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Product Manager, Software Factory</title>
+<style>
+body {font: 16px/1.5 system-ui, sans-serif; max-width: 55rem; margin: 2rem auto; padding: 1rem; color: #202938}
+h1, h2, h3 {line-height: 1.2}
+fieldset {margin: .8rem 0; padding: .9rem; border: 1px solid #bdcbd9}
+label {font-weight: 500}
+input, textarea, select, button {font: inherit}
+input:not([type=radio],[type=checkbox]), textarea, select {padding: .4rem; max-width: 100%}
+textarea {display: block; width: 96%; min-height: 4rem}
+button {padding: .35rem .7rem}
+.field-wrapper, .application-question, .ashby-application-form-field-entry {margin-bottom: .8rem}
+.application-field {margin-bottom: .65rem}
+.visually-hidden, .sr-only {position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0}
+[hidden], .iti__hide, [aria-hidden=true] {display:none!important}
+.select__control {border: 1px solid #bdcbd9; border-radius: .25rem; padding: .35rem}
+.select__control input[role=combobox] {min-height: 1.5rem}
+[data-offline-list] {max-height: 14rem; overflow-y: auto; padding: .25rem; border: 1px solid #bdcbd9; background: white; max-width: 28rem}
+[data-offline-list] [role=option] {padding: .25rem; cursor: pointer}
+[data-offline-list] [role=option]:hover, [data-offline-list] [role=option]:focus {background: #e6f1ff}
+[data-fixture-field].ashby-application-form-input-autocomplete {min-height: 1.25rem}
+.ashby-application-form-field-entry label {display: block}
+.ashby-application-form-input-radio-group-option label,
+.ashby-application-form-input-checkbox-group-option label {display: inline}
+.ashby-application-form-input-yesno-option[aria-pressed=true] {background: #d7e7fb}
+oc-personal-information, oc-oneclick-form, oc-input, oc-resume, oc-education, oc-experience {display: block; margin: .7rem 0}
+</style>
+<main>
+<h1>Product Manager, Software Factory</h1><p>Vercel</p>
+<form method="post" action="/__benchmark_submit" id="application-form" class="application--form"><div class="application--questions"><div class="field-wrapper"><div class="text-input-wrapper"><div class="input-wrapper"><label id="first_name-label" for="first_name" class="label label">First Name<span aria-hidden="true">*</span></label>
+<input id="first_name" class="input input__single-line" aria-label="First Name" aria-describedby="first_name-description first_name-error first_name-help" aria-invalid="false" aria-errormessage="first_name-error" aria-required="true" type="text" maxlength="255" autocomplete="given-name" data-fixture-field="0"></div>
+</div></div>
+<div class="field-wrapper"><div class="text-input-wrapper"><div class="input-wrapper"><label id="last_name-label" for="last_name" class="label label">Last Name<span aria-hidden="true">*</span></label>
+<input id="last_name" class="input input__single-line" aria-label="Last Name" aria-describedby="last_name-description last_name-error last_name-help" aria-invalid="false" aria-errormessage="last_name-error" aria-required="true" type="text" maxlength="255" autocomplete="family-name" data-fixture-field="1"></div>
+</div></div>
+<div class="field-wrapper"><div class="text-input-wrapper"><div class="input-wrapper"><label id="email-label" for="email" class="label label">Email<span aria-hidden="true">*</span></label>
+<input id="email" class="input input__single-line" aria-label="Email" aria-describedby="email-description email-error email-help" aria-invalid="false" aria-errormessage="email-error" aria-required="true" type="text" maxlength="255" autocomplete="email" data-fixture-field="2"></div>
+</div></div>
+<div><fieldset class="phone-input"><legend class="visually-hidden">Phone</legend><div class="phone-input__country"><div class="select"><div class="select__container"><label id="country-label" for="country" class="label select__label">Country<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-country-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-country-placeholder"></div>
+<div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="country" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="country-error" aria-invalid="false" aria-labelledby="country-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-country-placeholder country-error" enterkeyhint="done" data-fixture-field="3"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+</div><div class="phone-input__phone"><div class="text-input-wrapper"><div class="input-wrapper"><label id="phone-label" for="phone" class="label label">Phone<span aria-hidden="true">*</span></label>
+<div class="iti iti--allow-dropdown iti--show-flags iti--inline-dropdown"><div class="iti__country-container" style="left: 0px;"><button type="button" class="iti__selected-country" aria-expanded="false" aria-label="Select country" aria-haspopup="dialog" aria-controls="iti-0__dropdown-content" title="Select country"><div class="iti__selected-country-primary"><div class="iti__flag iti__globe"></div>
+<div class="iti__arrow" aria-hidden="true"></div>
+</div></button>
+<div id="iti-0__dropdown-content" class="iti__dropdown-content iti__hide " role="dialog" aria-modal="true"><div class="iti__search-input-wrapper"><span class="iti__search-icon" aria-hidden="true">
+            </span><input id="iti-0__search-input" type="search" class="iti__search-input" placeholder="Search" role="combobox" aria-expanded="true" aria-label="Search" aria-controls="iti-0__country-listbox" aria-autocomplete="list" autocomplete="off" hidden=""><button type="button" class="iti__search-clear iti__hide" aria-label="Clear search" tabindex="-1">
+            </button></div>
+<span class="iti__a11y-text">244 results found</span><div class="iti__no-results iti__hide" aria-hidden="true">No results found</div><ul class="iti__country-list" id="iti-0__country-listbox" role="listbox" aria-label="List of countries"><li id="iti-0__item-af" class="iti__country iti__highlight" tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__af"></div>
+<span class="iti__country-name">Afghanistan</span><span class="iti__dial-code" dir="ltr">+93</span></li>
+<li id="iti-0__item-ax" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ax"></div>
+<span class="iti__country-name">Åland Islands</span><span class="iti__dial-code" dir="ltr">+358</span></li>
+<li id="iti-0__item-al" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__al"></div>
+<span class="iti__country-name">Albania</span><span class="iti__dial-code" dir="ltr">+355</span></li>
+<li id="iti-0__item-dz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__dz"></div>
+<span class="iti__country-name">Algeria</span><span class="iti__dial-code" dir="ltr">+213</span></li>
+<li id="iti-0__item-as" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__as"></div>
+<span class="iti__country-name">American Samoa</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-ad" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ad"></div>
+<span class="iti__country-name">Andorra</span><span class="iti__dial-code" dir="ltr">+376</span></li>
+<li id="iti-0__item-ao" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ao"></div>
+<span class="iti__country-name">Angola</span><span class="iti__dial-code" dir="ltr">+244</span></li>
+<li id="iti-0__item-ai" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ai"></div>
+<span class="iti__country-name">Anguilla</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-ag" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ag"></div>
+<span class="iti__country-name">Antigua &amp; Barbuda</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-ar" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ar"></div>
+<span class="iti__country-name">Argentina</span><span class="iti__dial-code" dir="ltr">+54</span></li>
+<li id="iti-0__item-am" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__am"></div>
+<span class="iti__country-name">Armenia</span><span class="iti__dial-code" dir="ltr">+374</span></li>
+<li id="iti-0__item-aw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__aw"></div>
+<span class="iti__country-name">Aruba</span><span class="iti__dial-code" dir="ltr">+297</span></li>
+<li id="iti-0__item-ac" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ac"></div>
+<span class="iti__country-name">Ascension Island</span><span class="iti__dial-code" dir="ltr">+247</span></li>
+<li id="iti-0__item-au" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__au"></div>
+<span class="iti__country-name">Australia</span><span class="iti__dial-code" dir="ltr">+61</span></li>
+<li id="iti-0__item-at" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__at"></div>
+<span class="iti__country-name">Austria</span><span class="iti__dial-code" dir="ltr">+43</span></li>
+<li id="iti-0__item-az" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__az"></div>
+<span class="iti__country-name">Azerbaijan</span><span class="iti__dial-code" dir="ltr">+994</span></li>
+<li id="iti-0__item-bs" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bs"></div>
+<span class="iti__country-name">Bahamas</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-bh" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bh"></div>
+<span class="iti__country-name">Bahrain</span><span class="iti__dial-code" dir="ltr">+973</span></li>
+<li id="iti-0__item-bd" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bd"></div>
+<span class="iti__country-name">Bangladesh</span><span class="iti__dial-code" dir="ltr">+880</span></li>
+<li id="iti-0__item-bb" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bb"></div>
+<span class="iti__country-name">Barbados</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-by" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__by"></div>
+<span class="iti__country-name">Belarus</span><span class="iti__dial-code" dir="ltr">+375</span></li>
+<li id="iti-0__item-be" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__be"></div>
+<span class="iti__country-name">Belgium</span><span class="iti__dial-code" dir="ltr">+32</span></li>
+<li id="iti-0__item-bz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bz"></div>
+<span class="iti__country-name">Belize</span><span class="iti__dial-code" dir="ltr">+501</span></li>
+<li id="iti-0__item-bj" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bj"></div>
+<span class="iti__country-name">Benin</span><span class="iti__dial-code" dir="ltr">+229</span></li>
+<li id="iti-0__item-bm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bm"></div>
+<span class="iti__country-name">Bermuda</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-bt" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bt"></div>
+<span class="iti__country-name">Bhutan</span><span class="iti__dial-code" dir="ltr">+975</span></li>
+<li id="iti-0__item-bo" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bo"></div>
+<span class="iti__country-name">Bolivia</span><span class="iti__dial-code" dir="ltr">+591</span></li>
+<li id="iti-0__item-ba" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ba"></div>
+<span class="iti__country-name">Bosnia &amp; Herzegovina</span><span class="iti__dial-code" dir="ltr">+387</span></li>
+<li id="iti-0__item-bw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bw"></div>
+<span class="iti__country-name">Botswana</span><span class="iti__dial-code" dir="ltr">+267</span></li>
+<li id="iti-0__item-br" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__br"></div>
+<span class="iti__country-name">Brazil</span><span class="iti__dial-code" dir="ltr">+55</span></li>
+<li id="iti-0__item-io" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__io"></div>
+<span class="iti__country-name">British Indian Ocean Territory</span><span class="iti__dial-code" dir="ltr">+246</span></li>
+<li id="iti-0__item-vg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__vg"></div>
+<span class="iti__country-name">British Virgin Islands</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-bn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bn"></div>
+<span class="iti__country-name">Brunei</span><span class="iti__dial-code" dir="ltr">+673</span></li>
+<li id="iti-0__item-bg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bg"></div>
+<span class="iti__country-name">Bulgaria</span><span class="iti__dial-code" dir="ltr">+359</span></li>
+<li id="iti-0__item-bf" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bf"></div>
+<span class="iti__country-name">Burkina Faso</span><span class="iti__dial-code" dir="ltr">+226</span></li>
+<li id="iti-0__item-bi" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bi"></div>
+<span class="iti__country-name">Burundi</span><span class="iti__dial-code" dir="ltr">+257</span></li>
+<li id="iti-0__item-kh" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__kh"></div>
+<span class="iti__country-name">Cambodia</span><span class="iti__dial-code" dir="ltr">+855</span></li>
+<li id="iti-0__item-cm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cm"></div>
+<span class="iti__country-name">Cameroon</span><span class="iti__dial-code" dir="ltr">+237</span></li>
+<li id="iti-0__item-ca" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ca"></div>
+<span class="iti__country-name">Canada</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-cv" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cv"></div>
+<span class="iti__country-name">Cape Verde</span><span class="iti__dial-code" dir="ltr">+238</span></li>
+<li id="iti-0__item-bq" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bq"></div>
+<span class="iti__country-name">Caribbean Netherlands</span><span class="iti__dial-code" dir="ltr">+599</span></li>
+<li id="iti-0__item-ky" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ky"></div>
+<span class="iti__country-name">Cayman Islands</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-cf" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cf"></div>
+<span class="iti__country-name">Central African Republic</span><span class="iti__dial-code" dir="ltr">+236</span></li>
+<li id="iti-0__item-td" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__td"></div>
+<span class="iti__country-name">Chad</span><span class="iti__dial-code" dir="ltr">+235</span></li>
+<li id="iti-0__item-cl" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cl"></div>
+<span class="iti__country-name">Chile</span><span class="iti__dial-code" dir="ltr">+56</span></li>
+<li id="iti-0__item-cn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cn"></div>
+<span class="iti__country-name">China</span><span class="iti__dial-code" dir="ltr">+86</span></li>
+<li id="iti-0__item-cx" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cx"></div>
+<span class="iti__country-name">Christmas Island</span><span class="iti__dial-code" dir="ltr">+61</span></li>
+<li id="iti-0__item-cc" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cc"></div>
+<span class="iti__country-name">Cocos (Keeling) Islands</span><span class="iti__dial-code" dir="ltr">+61</span></li>
+<li id="iti-0__item-co" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__co"></div>
+<span class="iti__country-name">Colombia</span><span class="iti__dial-code" dir="ltr">+57</span></li>
+<li id="iti-0__item-km" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__km"></div>
+<span class="iti__country-name">Comoros</span><span class="iti__dial-code" dir="ltr">+269</span></li>
+<li id="iti-0__item-cg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cg"></div>
+<span class="iti__country-name">Congo - Brazzaville</span><span class="iti__dial-code" dir="ltr">+242</span></li>
+<li id="iti-0__item-cd" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cd"></div>
+<span class="iti__country-name">Congo - Kinshasa</span><span class="iti__dial-code" dir="ltr">+243</span></li>
+<li id="iti-0__item-ck" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ck"></div>
+<span class="iti__country-name">Cook Islands</span><span class="iti__dial-code" dir="ltr">+682</span></li>
+<li id="iti-0__item-cr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cr"></div>
+<span class="iti__country-name">Costa Rica</span><span class="iti__dial-code" dir="ltr">+506</span></li>
+<li id="iti-0__item-ci" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ci"></div>
+<span class="iti__country-name">Côte d’Ivoire</span><span class="iti__dial-code" dir="ltr">+225</span></li>
+<li id="iti-0__item-hr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__hr"></div>
+<span class="iti__country-name">Croatia</span><span class="iti__dial-code" dir="ltr">+385</span></li>
+<li id="iti-0__item-cu" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cu"></div>
+<span class="iti__country-name">Cuba</span><span class="iti__dial-code" dir="ltr">+53</span></li>
+<li id="iti-0__item-cw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cw"></div>
+<span class="iti__country-name">Curaçao</span><span class="iti__dial-code" dir="ltr">+599</span></li>
+<li id="iti-0__item-cy" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cy"></div>
+<span class="iti__country-name">Cyprus</span><span class="iti__dial-code" dir="ltr">+357</span></li>
+<li id="iti-0__item-cz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__cz"></div>
+<span class="iti__country-name">Czechia</span><span class="iti__dial-code" dir="ltr">+420</span></li>
+<li id="iti-0__item-dk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__dk"></div>
+<span class="iti__country-name">Denmark</span><span class="iti__dial-code" dir="ltr">+45</span></li>
+<li id="iti-0__item-dj" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__dj"></div>
+<span class="iti__country-name">Djibouti</span><span class="iti__dial-code" dir="ltr">+253</span></li>
+<li id="iti-0__item-dm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__dm"></div>
+<span class="iti__country-name">Dominica</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-do" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__do"></div>
+<span class="iti__country-name">Dominican Republic</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-ec" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ec"></div>
+<span class="iti__country-name">Ecuador</span><span class="iti__dial-code" dir="ltr">+593</span></li>
+<li id="iti-0__item-eg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__eg"></div>
+<span class="iti__country-name">Egypt</span><span class="iti__dial-code" dir="ltr">+20</span></li>
+<li id="iti-0__item-sv" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sv"></div>
+<span class="iti__country-name">El Salvador</span><span class="iti__dial-code" dir="ltr">+503</span></li>
+<li id="iti-0__item-gq" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gq"></div>
+<span class="iti__country-name">Equatorial Guinea</span><span class="iti__dial-code" dir="ltr">+240</span></li>
+<li id="iti-0__item-er" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__er"></div>
+<span class="iti__country-name">Eritrea</span><span class="iti__dial-code" dir="ltr">+291</span></li>
+<li id="iti-0__item-ee" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ee"></div>
+<span class="iti__country-name">Estonia</span><span class="iti__dial-code" dir="ltr">+372</span></li>
+<li id="iti-0__item-sz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sz"></div>
+<span class="iti__country-name">Eswatini</span><span class="iti__dial-code" dir="ltr">+268</span></li>
+<li id="iti-0__item-et" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__et"></div>
+<span class="iti__country-name">Ethiopia</span><span class="iti__dial-code" dir="ltr">+251</span></li>
+<li id="iti-0__item-fk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__fk"></div>
+<span class="iti__country-name">Falkland Islands</span><span class="iti__dial-code" dir="ltr">+500</span></li>
+<li id="iti-0__item-fo" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__fo"></div>
+<span class="iti__country-name">Faroe Islands</span><span class="iti__dial-code" dir="ltr">+298</span></li>
+<li id="iti-0__item-fj" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__fj"></div>
+<span class="iti__country-name">Fiji</span><span class="iti__dial-code" dir="ltr">+679</span></li>
+<li id="iti-0__item-fi" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__fi"></div>
+<span class="iti__country-name">Finland</span><span class="iti__dial-code" dir="ltr">+358</span></li>
+<li id="iti-0__item-fr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__fr"></div>
+<span class="iti__country-name">France</span><span class="iti__dial-code" dir="ltr">+33</span></li>
+<li id="iti-0__item-gf" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gf"></div>
+<span class="iti__country-name">French Guiana</span><span class="iti__dial-code" dir="ltr">+594</span></li>
+<li id="iti-0__item-pf" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pf"></div>
+<span class="iti__country-name">French Polynesia</span><span class="iti__dial-code" dir="ltr">+689</span></li>
+<li id="iti-0__item-ga" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ga"></div>
+<span class="iti__country-name">Gabon</span><span class="iti__dial-code" dir="ltr">+241</span></li>
+<li id="iti-0__item-gm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gm"></div>
+<span class="iti__country-name">Gambia</span><span class="iti__dial-code" dir="ltr">+220</span></li>
+<li id="iti-0__item-ge" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ge"></div>
+<span class="iti__country-name">Georgia</span><span class="iti__dial-code" dir="ltr">+995</span></li>
+<li id="iti-0__item-de" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__de"></div>
+<span class="iti__country-name">Germany</span><span class="iti__dial-code" dir="ltr">+49</span></li>
+<li id="iti-0__item-gh" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gh"></div>
+<span class="iti__country-name">Ghana</span><span class="iti__dial-code" dir="ltr">+233</span></li>
+<li id="iti-0__item-gi" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gi"></div>
+<span class="iti__country-name">Gibraltar</span><span class="iti__dial-code" dir="ltr">+350</span></li>
+<li id="iti-0__item-gr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gr"></div>
+<span class="iti__country-name">Greece</span><span class="iti__dial-code" dir="ltr">+30</span></li>
+<li id="iti-0__item-gl" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gl"></div>
+<span class="iti__country-name">Greenland</span><span class="iti__dial-code" dir="ltr">+299</span></li>
+<li id="iti-0__item-gd" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gd"></div>
+<span class="iti__country-name">Grenada</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-gp" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gp"></div>
+<span class="iti__country-name">Guadeloupe</span><span class="iti__dial-code" dir="ltr">+590</span></li>
+<li id="iti-0__item-gu" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gu"></div>
+<span class="iti__country-name">Guam</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-gt" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gt"></div>
+<span class="iti__country-name">Guatemala</span><span class="iti__dial-code" dir="ltr">+502</span></li>
+<li id="iti-0__item-gg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gg"></div>
+<span class="iti__country-name">Guernsey</span><span class="iti__dial-code" dir="ltr">+44</span></li>
+<li id="iti-0__item-gn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gn"></div>
+<span class="iti__country-name">Guinea</span><span class="iti__dial-code" dir="ltr">+224</span></li>
+<li id="iti-0__item-gw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gw"></div>
+<span class="iti__country-name">Guinea-Bissau</span><span class="iti__dial-code" dir="ltr">+245</span></li>
+<li id="iti-0__item-gy" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gy"></div>
+<span class="iti__country-name">Guyana</span><span class="iti__dial-code" dir="ltr">+592</span></li>
+<li id="iti-0__item-ht" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ht"></div>
+<span class="iti__country-name">Haiti</span><span class="iti__dial-code" dir="ltr">+509</span></li>
+<li id="iti-0__item-hn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__hn"></div>
+<span class="iti__country-name">Honduras</span><span class="iti__dial-code" dir="ltr">+504</span></li>
+<li id="iti-0__item-hk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__hk"></div>
+<span class="iti__country-name">Hong Kong SAR China</span><span class="iti__dial-code" dir="ltr">+852</span></li>
+<li id="iti-0__item-hu" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__hu"></div>
+<span class="iti__country-name">Hungary</span><span class="iti__dial-code" dir="ltr">+36</span></li>
+<li id="iti-0__item-is" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__is"></div>
+<span class="iti__country-name">Iceland</span><span class="iti__dial-code" dir="ltr">+354</span></li>
+<li id="iti-0__item-in" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__in"></div>
+<span class="iti__country-name">India</span><span class="iti__dial-code" dir="ltr">+91</span></li>
+<li id="iti-0__item-id" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__id"></div>
+<span class="iti__country-name">Indonesia</span><span class="iti__dial-code" dir="ltr">+62</span></li>
+<li id="iti-0__item-ir" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ir"></div>
+<span class="iti__country-name">Iran</span><span class="iti__dial-code" dir="ltr">+98</span></li>
+<li id="iti-0__item-iq" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__iq"></div>
+<span class="iti__country-name">Iraq</span><span class="iti__dial-code" dir="ltr">+964</span></li>
+<li id="iti-0__item-ie" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ie"></div>
+<span class="iti__country-name">Ireland</span><span class="iti__dial-code" dir="ltr">+353</span></li>
+<li id="iti-0__item-im" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__im"></div>
+<span class="iti__country-name">Isle of Man</span><span class="iti__dial-code" dir="ltr">+44</span></li>
+<li id="iti-0__item-il" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__il"></div>
+<span class="iti__country-name">Israel</span><span class="iti__dial-code" dir="ltr">+972</span></li>
+<li id="iti-0__item-it" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__it"></div>
+<span class="iti__country-name">Italy</span><span class="iti__dial-code" dir="ltr">+39</span></li>
+<li id="iti-0__item-jm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__jm"></div>
+<span class="iti__country-name">Jamaica</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-jp" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__jp"></div>
+<span class="iti__country-name">Japan</span><span class="iti__dial-code" dir="ltr">+81</span></li>
+<li id="iti-0__item-je" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__je"></div>
+<span class="iti__country-name">Jersey</span><span class="iti__dial-code" dir="ltr">+44</span></li>
+<li id="iti-0__item-jo" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__jo"></div>
+<span class="iti__country-name">Jordan</span><span class="iti__dial-code" dir="ltr">+962</span></li>
+<li id="iti-0__item-kz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__kz"></div>
+<span class="iti__country-name">Kazakhstan</span><span class="iti__dial-code" dir="ltr">+7</span></li>
+<li id="iti-0__item-ke" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ke"></div>
+<span class="iti__country-name">Kenya</span><span class="iti__dial-code" dir="ltr">+254</span></li>
+<li id="iti-0__item-ki" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ki"></div>
+<span class="iti__country-name">Kiribati</span><span class="iti__dial-code" dir="ltr">+686</span></li>
+<li id="iti-0__item-xk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__xk"></div>
+<span class="iti__country-name">Kosovo</span><span class="iti__dial-code" dir="ltr">+383</span></li>
+<li id="iti-0__item-kw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__kw"></div>
+<span class="iti__country-name">Kuwait</span><span class="iti__dial-code" dir="ltr">+965</span></li>
+<li id="iti-0__item-kg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__kg"></div>
+<span class="iti__country-name">Kyrgyzstan</span><span class="iti__dial-code" dir="ltr">+996</span></li>
+<li id="iti-0__item-la" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__la"></div>
+<span class="iti__country-name">Laos</span><span class="iti__dial-code" dir="ltr">+856</span></li>
+<li id="iti-0__item-lv" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__lv"></div>
+<span class="iti__country-name">Latvia</span><span class="iti__dial-code" dir="ltr">+371</span></li>
+<li id="iti-0__item-lb" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__lb"></div>
+<span class="iti__country-name">Lebanon</span><span class="iti__dial-code" dir="ltr">+961</span></li>
+<li id="iti-0__item-ls" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ls"></div>
+<span class="iti__country-name">Lesotho</span><span class="iti__dial-code" dir="ltr">+266</span></li>
+<li id="iti-0__item-lr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__lr"></div>
+<span class="iti__country-name">Liberia</span><span class="iti__dial-code" dir="ltr">+231</span></li>
+<li id="iti-0__item-ly" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ly"></div>
+<span class="iti__country-name">Libya</span><span class="iti__dial-code" dir="ltr">+218</span></li>
+<li id="iti-0__item-li" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__li"></div>
+<span class="iti__country-name">Liechtenstein</span><span class="iti__dial-code" dir="ltr">+423</span></li>
+<li id="iti-0__item-lt" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__lt"></div>
+<span class="iti__country-name">Lithuania</span><span class="iti__dial-code" dir="ltr">+370</span></li>
+<li id="iti-0__item-lu" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__lu"></div>
+<span class="iti__country-name">Luxembourg</span><span class="iti__dial-code" dir="ltr">+352</span></li>
+<li id="iti-0__item-mo" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mo"></div>
+<span class="iti__country-name">Macao SAR China</span><span class="iti__dial-code" dir="ltr">+853</span></li>
+<li id="iti-0__item-mg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mg"></div>
+<span class="iti__country-name">Madagascar</span><span class="iti__dial-code" dir="ltr">+261</span></li>
+<li id="iti-0__item-mw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mw"></div>
+<span class="iti__country-name">Malawi</span><span class="iti__dial-code" dir="ltr">+265</span></li>
+<li id="iti-0__item-my" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__my"></div>
+<span class="iti__country-name">Malaysia</span><span class="iti__dial-code" dir="ltr">+60</span></li>
+<li id="iti-0__item-mv" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mv"></div>
+<span class="iti__country-name">Maldives</span><span class="iti__dial-code" dir="ltr">+960</span></li>
+<li id="iti-0__item-ml" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ml"></div>
+<span class="iti__country-name">Mali</span><span class="iti__dial-code" dir="ltr">+223</span></li>
+<li id="iti-0__item-mt" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mt"></div>
+<span class="iti__country-name">Malta</span><span class="iti__dial-code" dir="ltr">+356</span></li>
+<li id="iti-0__item-mh" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mh"></div>
+<span class="iti__country-name">Marshall Islands</span><span class="iti__dial-code" dir="ltr">+692</span></li>
+<li id="iti-0__item-mq" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mq"></div>
+<span class="iti__country-name">Martinique</span><span class="iti__dial-code" dir="ltr">+596</span></li>
+<li id="iti-0__item-mr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mr"></div>
+<span class="iti__country-name">Mauritania</span><span class="iti__dial-code" dir="ltr">+222</span></li>
+<li id="iti-0__item-mu" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mu"></div>
+<span class="iti__country-name">Mauritius</span><span class="iti__dial-code" dir="ltr">+230</span></li>
+<li id="iti-0__item-yt" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__yt"></div>
+<span class="iti__country-name">Mayotte</span><span class="iti__dial-code" dir="ltr">+262</span></li>
+<li id="iti-0__item-mx" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mx"></div>
+<span class="iti__country-name">Mexico</span><span class="iti__dial-code" dir="ltr">+52</span></li>
+<li id="iti-0__item-fm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__fm"></div>
+<span class="iti__country-name">Micronesia</span><span class="iti__dial-code" dir="ltr">+691</span></li>
+<li id="iti-0__item-md" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__md"></div>
+<span class="iti__country-name">Moldova</span><span class="iti__dial-code" dir="ltr">+373</span></li>
+<li id="iti-0__item-mc" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mc"></div>
+<span class="iti__country-name">Monaco</span><span class="iti__dial-code" dir="ltr">+377</span></li>
+<li id="iti-0__item-mn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mn"></div>
+<span class="iti__country-name">Mongolia</span><span class="iti__dial-code" dir="ltr">+976</span></li>
+<li id="iti-0__item-me" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__me"></div>
+<span class="iti__country-name">Montenegro</span><span class="iti__dial-code" dir="ltr">+382</span></li>
+<li id="iti-0__item-ms" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ms"></div>
+<span class="iti__country-name">Montserrat</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-ma" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ma"></div>
+<span class="iti__country-name">Morocco</span><span class="iti__dial-code" dir="ltr">+212</span></li>
+<li id="iti-0__item-mz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mz"></div>
+<span class="iti__country-name">Mozambique</span><span class="iti__dial-code" dir="ltr">+258</span></li>
+<li id="iti-0__item-mm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mm"></div>
+<span class="iti__country-name">Myanmar (Burma)</span><span class="iti__dial-code" dir="ltr">+95</span></li>
+<li id="iti-0__item-na" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__na"></div>
+<span class="iti__country-name">Namibia</span><span class="iti__dial-code" dir="ltr">+264</span></li>
+<li id="iti-0__item-nr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__nr"></div>
+<span class="iti__country-name">Nauru</span><span class="iti__dial-code" dir="ltr">+674</span></li>
+<li id="iti-0__item-np" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__np"></div>
+<span class="iti__country-name">Nepal</span><span class="iti__dial-code" dir="ltr">+977</span></li>
+<li id="iti-0__item-nl" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__nl"></div>
+<span class="iti__country-name">Netherlands</span><span class="iti__dial-code" dir="ltr">+31</span></li>
+<li id="iti-0__item-nc" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__nc"></div>
+<span class="iti__country-name">New Caledonia</span><span class="iti__dial-code" dir="ltr">+687</span></li>
+<li id="iti-0__item-nz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__nz"></div>
+<span class="iti__country-name">New Zealand</span><span class="iti__dial-code" dir="ltr">+64</span></li>
+<li id="iti-0__item-ni" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ni"></div>
+<span class="iti__country-name">Nicaragua</span><span class="iti__dial-code" dir="ltr">+505</span></li>
+<li id="iti-0__item-ne" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ne"></div>
+<span class="iti__country-name">Niger</span><span class="iti__dial-code" dir="ltr">+227</span></li>
+<li id="iti-0__item-ng" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ng"></div>
+<span class="iti__country-name">Nigeria</span><span class="iti__dial-code" dir="ltr">+234</span></li>
+<li id="iti-0__item-nu" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__nu"></div>
+<span class="iti__country-name">Niue</span><span class="iti__dial-code" dir="ltr">+683</span></li>
+<li id="iti-0__item-nf" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__nf"></div>
+<span class="iti__country-name">Norfolk Island</span><span class="iti__dial-code" dir="ltr">+672</span></li>
+<li id="iti-0__item-kp" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__kp"></div>
+<span class="iti__country-name">North Korea</span><span class="iti__dial-code" dir="ltr">+850</span></li>
+<li id="iti-0__item-mk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mk"></div>
+<span class="iti__country-name">North Macedonia</span><span class="iti__dial-code" dir="ltr">+389</span></li>
+<li id="iti-0__item-mp" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mp"></div>
+<span class="iti__country-name">Northern Mariana Islands</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-no" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__no"></div>
+<span class="iti__country-name">Norway</span><span class="iti__dial-code" dir="ltr">+47</span></li>
+<li id="iti-0__item-om" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__om"></div>
+<span class="iti__country-name">Oman</span><span class="iti__dial-code" dir="ltr">+968</span></li>
+<li id="iti-0__item-pk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pk"></div>
+<span class="iti__country-name">Pakistan</span><span class="iti__dial-code" dir="ltr">+92</span></li>
+<li id="iti-0__item-pw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pw"></div>
+<span class="iti__country-name">Palau</span><span class="iti__dial-code" dir="ltr">+680</span></li>
+<li id="iti-0__item-ps" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ps"></div>
+<span class="iti__country-name">Palestinian Territories</span><span class="iti__dial-code" dir="ltr">+970</span></li>
+<li id="iti-0__item-pa" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pa"></div>
+<span class="iti__country-name">Panama</span><span class="iti__dial-code" dir="ltr">+507</span></li>
+<li id="iti-0__item-pg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pg"></div>
+<span class="iti__country-name">Papua New Guinea</span><span class="iti__dial-code" dir="ltr">+675</span></li>
+<li id="iti-0__item-py" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__py"></div>
+<span class="iti__country-name">Paraguay</span><span class="iti__dial-code" dir="ltr">+595</span></li>
+<li id="iti-0__item-pe" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pe"></div>
+<span class="iti__country-name">Peru</span><span class="iti__dial-code" dir="ltr">+51</span></li>
+<li id="iti-0__item-ph" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ph"></div>
+<span class="iti__country-name">Philippines</span><span class="iti__dial-code" dir="ltr">+63</span></li>
+<li id="iti-0__item-pl" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pl"></div>
+<span class="iti__country-name">Poland</span><span class="iti__dial-code" dir="ltr">+48</span></li>
+<li id="iti-0__item-pt" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pt"></div>
+<span class="iti__country-name">Portugal</span><span class="iti__dial-code" dir="ltr">+351</span></li>
+<li id="iti-0__item-pr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pr"></div>
+<span class="iti__country-name">Puerto Rico</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-qa" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__qa"></div>
+<span class="iti__country-name">Qatar</span><span class="iti__dial-code" dir="ltr">+974</span></li>
+<li id="iti-0__item-re" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__re"></div>
+<span class="iti__country-name">Réunion</span><span class="iti__dial-code" dir="ltr">+262</span></li>
+<li id="iti-0__item-ro" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ro"></div>
+<span class="iti__country-name">Romania</span><span class="iti__dial-code" dir="ltr">+40</span></li>
+<li id="iti-0__item-ru" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ru"></div>
+<span class="iti__country-name">Russia</span><span class="iti__dial-code" dir="ltr">+7</span></li>
+<li id="iti-0__item-rw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__rw"></div>
+<span class="iti__country-name">Rwanda</span><span class="iti__dial-code" dir="ltr">+250</span></li>
+<li id="iti-0__item-ws" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ws"></div>
+<span class="iti__country-name">Samoa</span><span class="iti__dial-code" dir="ltr">+685</span></li>
+<li id="iti-0__item-sm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sm"></div>
+<span class="iti__country-name">San Marino</span><span class="iti__dial-code" dir="ltr">+378</span></li>
+<li id="iti-0__item-st" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__st"></div>
+<span class="iti__country-name">São Tomé &amp; Príncipe</span><span class="iti__dial-code" dir="ltr">+239</span></li>
+<li id="iti-0__item-sa" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sa"></div>
+<span class="iti__country-name">Saudi Arabia</span><span class="iti__dial-code" dir="ltr">+966</span></li>
+<li id="iti-0__item-sn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sn"></div>
+<span class="iti__country-name">Senegal</span><span class="iti__dial-code" dir="ltr">+221</span></li>
+<li id="iti-0__item-rs" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__rs"></div>
+<span class="iti__country-name">Serbia</span><span class="iti__dial-code" dir="ltr">+381</span></li>
+<li id="iti-0__item-sc" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sc"></div>
+<span class="iti__country-name">Seychelles</span><span class="iti__dial-code" dir="ltr">+248</span></li>
+<li id="iti-0__item-sl" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sl"></div>
+<span class="iti__country-name">Sierra Leone</span><span class="iti__dial-code" dir="ltr">+232</span></li>
+<li id="iti-0__item-sg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sg"></div>
+<span class="iti__country-name">Singapore</span><span class="iti__dial-code" dir="ltr">+65</span></li>
+<li id="iti-0__item-sx" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sx"></div>
+<span class="iti__country-name">Sint Maarten</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-sk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sk"></div>
+<span class="iti__country-name">Slovakia</span><span class="iti__dial-code" dir="ltr">+421</span></li>
+<li id="iti-0__item-si" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__si"></div>
+<span class="iti__country-name">Slovenia</span><span class="iti__dial-code" dir="ltr">+386</span></li>
+<li id="iti-0__item-sb" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sb"></div>
+<span class="iti__country-name">Solomon Islands</span><span class="iti__dial-code" dir="ltr">+677</span></li>
+<li id="iti-0__item-so" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__so"></div>
+<span class="iti__country-name">Somalia</span><span class="iti__dial-code" dir="ltr">+252</span></li>
+<li id="iti-0__item-za" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__za"></div>
+<span class="iti__country-name">South Africa</span><span class="iti__dial-code" dir="ltr">+27</span></li>
+<li id="iti-0__item-kr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__kr"></div>
+<span class="iti__country-name">South Korea</span><span class="iti__dial-code" dir="ltr">+82</span></li>
+<li id="iti-0__item-ss" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ss"></div>
+<span class="iti__country-name">South Sudan</span><span class="iti__dial-code" dir="ltr">+211</span></li>
+<li id="iti-0__item-es" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__es"></div>
+<span class="iti__country-name">Spain</span><span class="iti__dial-code" dir="ltr">+34</span></li>
+<li id="iti-0__item-lk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__lk"></div>
+<span class="iti__country-name">Sri Lanka</span><span class="iti__dial-code" dir="ltr">+94</span></li>
+<li id="iti-0__item-bl" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__bl"></div>
+<span class="iti__country-name">St. Barthélemy</span><span class="iti__dial-code" dir="ltr">+590</span></li>
+<li id="iti-0__item-sh" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sh"></div>
+<span class="iti__country-name">St. Helena</span><span class="iti__dial-code" dir="ltr">+290</span></li>
+<li id="iti-0__item-kn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__kn"></div>
+<span class="iti__country-name">St. Kitts &amp; Nevis</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-lc" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__lc"></div>
+<span class="iti__country-name">St. Lucia</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-mf" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__mf"></div>
+<span class="iti__country-name">St. Martin</span><span class="iti__dial-code" dir="ltr">+590</span></li>
+<li id="iti-0__item-pm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__pm"></div>
+<span class="iti__country-name">St. Pierre &amp; Miquelon</span><span class="iti__dial-code" dir="ltr">+508</span></li>
+<li id="iti-0__item-vc" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__vc"></div>
+<span class="iti__country-name">St. Vincent &amp; Grenadines</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-sd" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sd"></div>
+<span class="iti__country-name">Sudan</span><span class="iti__dial-code" dir="ltr">+249</span></li>
+<li id="iti-0__item-sr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sr"></div>
+<span class="iti__country-name">Suriname</span><span class="iti__dial-code" dir="ltr">+597</span></li>
+<li id="iti-0__item-sj" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sj"></div>
+<span class="iti__country-name">Svalbard &amp; Jan Mayen</span><span class="iti__dial-code" dir="ltr">+47</span></li>
+<li id="iti-0__item-se" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__se"></div>
+<span class="iti__country-name">Sweden</span><span class="iti__dial-code" dir="ltr">+46</span></li>
+<li id="iti-0__item-ch" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ch"></div>
+<span class="iti__country-name">Switzerland</span><span class="iti__dial-code" dir="ltr">+41</span></li>
+<li id="iti-0__item-sy" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__sy"></div>
+<span class="iti__country-name">Syria</span><span class="iti__dial-code" dir="ltr">+963</span></li>
+<li id="iti-0__item-tw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tw"></div>
+<span class="iti__country-name">Taiwan</span><span class="iti__dial-code" dir="ltr">+886</span></li>
+<li id="iti-0__item-tj" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tj"></div>
+<span class="iti__country-name">Tajikistan</span><span class="iti__dial-code" dir="ltr">+992</span></li>
+<li id="iti-0__item-tz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tz"></div>
+<span class="iti__country-name">Tanzania</span><span class="iti__dial-code" dir="ltr">+255</span></li>
+<li id="iti-0__item-th" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__th"></div>
+<span class="iti__country-name">Thailand</span><span class="iti__dial-code" dir="ltr">+66</span></li>
+<li id="iti-0__item-tl" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tl"></div>
+<span class="iti__country-name">Timor-Leste</span><span class="iti__dial-code" dir="ltr">+670</span></li>
+<li id="iti-0__item-tg" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tg"></div>
+<span class="iti__country-name">Togo</span><span class="iti__dial-code" dir="ltr">+228</span></li>
+<li id="iti-0__item-tk" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tk"></div>
+<span class="iti__country-name">Tokelau</span><span class="iti__dial-code" dir="ltr">+690</span></li>
+<li id="iti-0__item-to" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__to"></div>
+<span class="iti__country-name">Tonga</span><span class="iti__dial-code" dir="ltr">+676</span></li>
+<li id="iti-0__item-tt" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tt"></div>
+<span class="iti__country-name">Trinidad &amp; Tobago</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-tn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tn"></div>
+<span class="iti__country-name">Tunisia</span><span class="iti__dial-code" dir="ltr">+216</span></li>
+<li id="iti-0__item-tr" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tr"></div>
+<span class="iti__country-name">Turkey</span><span class="iti__dial-code" dir="ltr">+90</span></li>
+<li id="iti-0__item-tm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tm"></div>
+<span class="iti__country-name">Turkmenistan</span><span class="iti__dial-code" dir="ltr">+993</span></li>
+<li id="iti-0__item-tc" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tc"></div>
+<span class="iti__country-name">Turks &amp; Caicos Islands</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-tv" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__tv"></div>
+<span class="iti__country-name">Tuvalu</span><span class="iti__dial-code" dir="ltr">+688</span></li>
+<li id="iti-0__item-vi" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__vi"></div>
+<span class="iti__country-name">U.S. Virgin Islands</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-ug" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ug"></div>
+<span class="iti__country-name">Uganda</span><span class="iti__dial-code" dir="ltr">+256</span></li>
+<li id="iti-0__item-ua" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ua"></div>
+<span class="iti__country-name">Ukraine</span><span class="iti__dial-code" dir="ltr">+380</span></li>
+<li id="iti-0__item-ae" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ae"></div>
+<span class="iti__country-name">United Arab Emirates</span><span class="iti__dial-code" dir="ltr">+971</span></li>
+<li id="iti-0__item-gb" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__gb"></div>
+<span class="iti__country-name">United Kingdom</span><span class="iti__dial-code" dir="ltr">+44</span></li>
+<li id="iti-0__item-us" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__us"></div>
+<span class="iti__country-name">United States</span><span class="iti__dial-code" dir="ltr">+1</span></li>
+<li id="iti-0__item-uy" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__uy"></div>
+<span class="iti__country-name">Uruguay</span><span class="iti__dial-code" dir="ltr">+598</span></li>
+<li id="iti-0__item-uz" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__uz"></div>
+<span class="iti__country-name">Uzbekistan</span><span class="iti__dial-code" dir="ltr">+998</span></li>
+<li id="iti-0__item-vu" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__vu"></div>
+<span class="iti__country-name">Vanuatu</span><span class="iti__dial-code" dir="ltr">+678</span></li>
+<li id="iti-0__item-va" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__va"></div>
+<span class="iti__country-name">Vatican City</span><span class="iti__dial-code" dir="ltr">+39</span></li>
+<li id="iti-0__item-ve" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ve"></div>
+<span class="iti__country-name">Venezuela</span><span class="iti__dial-code" dir="ltr">+58</span></li>
+<li id="iti-0__item-vn" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__vn"></div>
+<span class="iti__country-name">Vietnam</span><span class="iti__dial-code" dir="ltr">+84</span></li>
+<li id="iti-0__item-wf" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__wf"></div>
+<span class="iti__country-name">Wallis &amp; Futuna</span><span class="iti__dial-code" dir="ltr">+681</span></li>
+<li id="iti-0__item-eh" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__eh"></div>
+<span class="iti__country-name">Western Sahara</span><span class="iti__dial-code" dir="ltr">+212</span></li>
+<li id="iti-0__item-ye" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__ye"></div>
+<span class="iti__country-name">Yemen</span><span class="iti__dial-code" dir="ltr">+967</span></li>
+<li id="iti-0__item-zm" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__zm"></div>
+<span class="iti__country-name">Zambia</span><span class="iti__dial-code" dir="ltr">+260</span></li>
+<li id="iti-0__item-zw" class="iti__country " tabindex="-1" role="option" aria-selected="false"><div class="iti__flag iti__zw"></div>
+<span class="iti__country-name">Zimbabwe</span><span class="iti__dial-code" dir="ltr">+263</span></li>
+</ul></div>
+</div><input id="phone" class="input input__single-line iti__tel-input" aria-label="Phone" aria-describedby="phone-description phone-error phone-help" aria-invalid="false" aria-errormessage="phone-error" aria-required="true" type="tel" maxlength="255" dir="ltr" autocomplete="off" style="padding-left: 6px;" data-fixture-field="6"></div>
+</div></div>
+</div></fieldset>
+</div><div class="field-wrapper"><div class="select"><div class="select__container"><label id="candidate-location-label" for="candidate-location" class="label select__label">Location (City)<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-candidate-location-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-candidate-location-placeholder"></div>
+<div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="candidate-location" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="candidate-location-error" aria-invalid="false" aria-labelledby="candidate-location-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-candidate-location-placeholder candidate-location-error" enterkeyhint="done" data-fixture-field="7"></div>
+</div><div class="select__indicators remix-css-1wy0on6"></div>
+</div></div>
+<input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+<button type="button" class="btn--tertiary">Locate me</button></div>
+<div class="field-wrapper"><div role="group" aria-labelledby="upload-label-resume" aria-required="true" class="file-upload"><div id="upload-label-resume" class="label upload-label">Resume/CV<span class="required">*</span></div>
+<div class="file-upload__wrapper"><div class="button-container"><div class="secondary-button"><div><button type="button" class="btn btn--pill">Attach</button><label class="visually-hidden" for="resume">Attach</label><input id="resume" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf" data-fixture-field="9"></div>
+</div><div class="secondary-button"><button type="button" class="btn btn--pill" data-testid="resume-dropbox">Dropbox</button></div>
+<div class="secondary-button"><button type="button" class="btn btn--pill">Google Drive</button></div>
+<div class="secondary-button"><div><button type="button" class="btn btn--pill" data-testid="resume-text">Enter manually</button><label class="visually-hidden" for="resume_text">Enter manually</label></div>
+</div><p id="accepted-filetypes" class="file-upload__filetypes">Accepted file types: pdf, doc, docx, txt, rtf</p></div>
+</div></div>
+</div><div class="field-wrapper"><div role="group" aria-labelledby="upload-label-cover_letter" aria-required="false" class="file-upload"><div id="upload-label-cover_letter" class="label upload-label">Cover Letter</div><div class="file-upload__wrapper"><div class="button-container"><div class="secondary-button"><div><button type="button" class="btn btn--pill">Attach</button><label class="visually-hidden" for="cover_letter">Attach</label><input id="cover_letter" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf" data-fixture-field="10"></div>
+</div><div class="secondary-button"><button type="button" class="btn btn--pill" data-testid="cover_letter-dropbox">Dropbox</button></div>
+<div class="secondary-button"><button type="button" class="btn btn--pill">Google Drive</button></div>
+<div class="secondary-button"><div><button type="button" class="btn btn--pill" data-testid="cover_letter-text">Enter manually</button><label class="visually-hidden" for="cover_letter_text">Enter manually</label></div>
+</div><p id="accepted-filetypes" class="file-upload__filetypes">Accepted file types: pdf, doc, docx, txt, rtf</p></div>
+</div></div>
+</div></div>
+<div class="application--questions"><hr><div class="field-wrapper"><div class="select"><div class="select__container"><label id="question_20139101004-label" for="question_20139101004" class="label select__label">Are you currently based in any of these countries? Please note these are the only countries where we are accepting applications<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-question_20139101004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-question_20139101004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="question_20139101004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="question_20139101004-error" aria-invalid="false" aria-labelledby="question_20139101004-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-question_20139101004-placeholder question_20139101004-error" enterkeyhint="done" data-fixture-field="11"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+</div><div class="field-wrapper"><div class="select"><div class="select__container"><label id="question_20139102004-label" for="question_20139102004" class="label select__label">Will you require Visa Sponsorship now, or in the future?<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-question_20139102004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-question_20139102004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="question_20139102004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="question_20139102004-error" aria-invalid="false" aria-labelledby="question_20139102004-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-question_20139102004-placeholder question_20139102004-error" enterkeyhint="done" data-fixture-field="13"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+<div class="body body__secondary"><div id="question_20139102004-description" class="question-description"><p>Please mark '<strong>YES</strong>' if you will require Visa Sponsorship now, or in the future.<br>Mark '<strong>NO</strong>' if you will <strong>NOT</strong> require Visa Sponsorship now, or in the future.</p></div>
+</div></div>
+<div class="field-wrapper"><div class="select"><div class="select__container"><label id="question_20139103004-label" for="question_20139103004" class="label select__label">Your authorization to work in the country where you live. Please choose the option that describes your work authorization.
+<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-question_20139103004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-question_20139103004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="question_20139103004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="question_20139103004-error" aria-invalid="false" aria-labelledby="question_20139103004-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-question_20139103004-placeholder question_20139103004-error" enterkeyhint="done" data-fixture-field="15"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+</div><div class="field-wrapper"><div class="select"><div class="select__container"><label id="question_20139104004-label" for="question_20139104004" class="label select__label">Do you live in one of the following states?
+Alabama, Alaska, Delaware, Kansas, Maine, Mississippi, Montana, Nebraska, New Mexico, North Dakota, South Dakota, West Virginia, or Wyoming.<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-question_20139104004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-question_20139104004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="question_20139104004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="question_20139104004-error" aria-invalid="false" aria-labelledby="question_20139104004-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-question_20139104004-placeholder question_20139104004-error" enterkeyhint="done" data-fixture-field="17"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+<div class="body body__secondary"><div id="question_20139104004-description" class="question-description"><p>Please mark ‘<strong>YES</strong>’ if you <span style="text-decoration: underline;">currently live</span> in one of these states.<br>If you do <strong>NOT</strong> currently live in one of these states, mark ‘<strong>NO</strong>.’</p></div>
+</div></div>
+<div class="field-wrapper"><div class="text-input-wrapper"><div class="input-wrapper"><label id="question_20139105004-label" for="question_20139105004" class="label label">LinkedIn Profile</label><input id="question_20139105004" class="input input__single-line" aria-label="LinkedIn Profile" aria-describedby="question_20139105004-description question_20139105004-error question_20139105004-help" aria-invalid="false" aria-errormessage="question_20139105004-error" aria-required="false" type="text" maxlength="255" data-fixture-field="19"></div>
+</div></div>
+<div class="field-wrapper"><div class="text-input-wrapper"><div class="input-wrapper"><label id="question_20139106004-label" for="question_20139106004" class="label label">Twitter</label><input id="question_20139106004" class="input input__single-line" aria-label="Twitter" aria-describedby="question_20139106004-description question_20139106004-error question_20139106004-help" aria-invalid="false" aria-errormessage="question_20139106004-error" aria-required="false" type="text" maxlength="255" data-fixture-field="20"></div>
+</div></div>
+<div class="field-wrapper"><div class="text-input-wrapper"><div class="input-wrapper"><label id="question_20139107004-label" for="question_20139107004" class="label label">Github</label><input id="question_20139107004" class="input input__single-line" aria-label="Github" aria-describedby="question_20139107004-description question_20139107004-error question_20139107004-help" aria-invalid="false" aria-errormessage="question_20139107004-error" aria-required="false" type="text" maxlength="255" data-fixture-field="21"></div>
+</div></div>
+<div class="field-wrapper"><div class="text-input-wrapper"><div class="input-wrapper"><label id="question_20139108004-label" for="question_20139108004" class="label label">Website</label><input id="question_20139108004" class="input input__single-line" aria-label="Website" aria-describedby="question_20139108004-description question_20139108004-error question_20139108004-help" aria-invalid="false" aria-errormessage="question_20139108004-error" aria-required="false" type="text" maxlength="255" data-fixture-field="22"></div>
+</div></div>
+<div class="field-wrapper"><div class="select"><div class="select__container"><label id="question_20139109004-label" for="question_20139109004" class="label select__label">Where did you first hear about this role?<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-question_20139109004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-question_20139109004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="question_20139109004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="question_20139109004-error" aria-invalid="false" aria-labelledby="question_20139109004-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-question_20139109004-placeholder question_20139109004-error" enterkeyhint="done" data-fixture-field="23"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+<div class="body body__secondary"><div id="question_20139109004-description" class="question-description"><p>If multiple things played a part, tell us about the very first one.</p></div>
+</div></div>
+<div class="field-wrapper"><div class="select"><div class="select__container"><label id="question_20139110004-label" for="question_20139110004" class="label select__label">By submitting my application, I acknowledge that I have read and understand Vercel’s Job Applicant Privacy Notice - https://vercel.com/legal/job-applicant-privacy-notice <span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-question_20139110004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-question_20139110004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="question_20139110004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="question_20139110004-error" aria-invalid="false" aria-labelledby="question_20139110004-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-question_20139110004-placeholder question_20139110004-error" enterkeyhint="done" data-fixture-field="25"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+<div class="body body__secondary"><div id="question_20139110004-description" class="question-description"><p><span style="font-weight: 400;">By submitting my application, I acknowledge that I have read and understand Vercel’s </span><a><span style="font-weight: 400;">Job Applicant Privacy Notice</span></a><span style="font-weight: 400;">.</span><span style="font-weight: 400;">&nbsp;</span></p>
+</div></div>
+</div><div class="field-wrapper"><div class="select"><div class="select__container"><label id="question_20139111004-label" for="question_20139111004" class="label select__label">Please double-check all the information provided above. Ensuring accuracy is crucial, as any errors or omissions may impact the review of your application.<span aria-hidden="true">*</span></label>
+<div class="select-shell remix-css-b62m3t-container"><span id="react-select-question_20139111004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-question_20139111004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="question_20139111004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="question_20139111004-error" aria-invalid="false" aria-labelledby="question_20139111004-label" aria-required="true" role="combobox" aria-activedescendant="" aria-describedby="react-select-question_20139111004-placeholder question_20139111004-error" enterkeyhint="done" data-fixture-field="27"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div><input required="" tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="" hidden=""></div>
+</div></div>
+</div></div>
+<hr><div id="demographic-section" class="demographic--container"><h3 class="section-header font-primary">U.S. Standard Demographic Questions</h3><div class="body"><div><p>At Vercel, we value belonging and believe in fostering an environment where a diversity of perspectives can thrive. As part of this commitment, we invite you to voluntarily provide demographic information. Your responses will be used (in aggregate only) to help us better understand the diversity of our applicants and identify areas of improvement in our recruitment and hiring process. Your responses, or decision not to respond, will be kept confidential and will only be used in aggregate form for diversity and inclusion efforts. This information&nbsp;<u>will not</u>&nbsp;be associated with your specific application and&nbsp;<u>will not</u>&nbsp;be disclosed to the hiring team or used in the hiring decision in any way.<br><br>Individuals seeking employment are considered without regard to race, color, religion, national origin, age, sex, marital status, ancestry, physical or mental disability, veteran status, or sexual orientation. Asking the below questions help us comply with federal and state Equal Employment Opportunity/Affirmative Action record keeping, reporting, and other legal requirements.</p></div>
+</div><div class="select"><div class="select__container"><label id="4015790004-label" for="4015790004" class="label select__label">How would you describe your gender identity? (mark all that apply)</label><div class="select-shell remix-css-b62m3t-container"><span id="react-select-4015790004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container select__value-container--is-multi remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-4015790004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="4015790004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="4015790004-error" aria-invalid="false" aria-labelledby="4015790004-label" aria-required="false" role="combobox" aria-activedescendant="" aria-describedby="react-select-4015790004-placeholder 4015790004-error" enterkeyhint="done" data-fixture-field="29"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div></div>
+</div></div>
+<div class="select"><div class="select__container"><label id="4015786004-label" for="4015786004" class="label select__label">How would you describe your racial/ethnic background? (mark all that apply)</label><div class="select-shell remix-css-b62m3t-container"><span id="react-select-4015786004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container select__value-container--is-multi remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-4015786004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="4015786004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="4015786004-error" aria-invalid="false" aria-labelledby="4015786004-label" aria-required="false" role="combobox" aria-activedescendant="" aria-describedby="react-select-4015786004-placeholder 4015786004-error" enterkeyhint="done" data-fixture-field="30"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div></div>
+</div></div>
+<div class="select"><div class="select__container"><label id="4015785004-label" for="4015785004" class="label select__label">How would you describe your sexual orientation? (mark all that apply)</label><div class="select-shell remix-css-b62m3t-container"><span id="react-select-4015785004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container select__value-container--is-multi remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-4015785004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="4015785004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="4015785004-error" aria-invalid="false" aria-labelledby="4015785004-label" aria-required="false" role="combobox" aria-activedescendant="" aria-describedby="react-select-4015785004-placeholder 4015785004-error" enterkeyhint="done" data-fixture-field="31"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div></div>
+</div></div>
+<div class="select"><div class="select__container"><label id="4015783004-label" for="4015783004" class="label select__label">Do you identify as transgender?</label><div class="select-shell remix-css-b62m3t-container"><span id="react-select-4015783004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-4015783004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="4015783004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="4015783004-error" aria-invalid="false" aria-labelledby="4015783004-label" aria-required="false" role="combobox" aria-activedescendant="" aria-describedby="react-select-4015783004-placeholder 4015783004-error" enterkeyhint="done" data-fixture-field="32"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div></div>
+</div></div>
+<div class="select"><div class="select__container"><label id="4015781004-label" for="4015781004" class="label select__label">Do you have a disability or chronic condition (physical, visual, auditory, cognitive, mental, emotional, or other) that substantially limits one or more of your major life activities, including mobility, communication (seeing, hearing, speaking), and learning?</label><div class="select-shell remix-css-b62m3t-container"><span id="react-select-4015781004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-4015781004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="4015781004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="4015781004-error" aria-invalid="false" aria-labelledby="4015781004-label" aria-required="false" role="combobox" aria-activedescendant="" aria-describedby="react-select-4015781004-placeholder 4015781004-error" enterkeyhint="done" data-fixture-field="33"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div></div>
+</div></div>
+<div class="select"><div class="select__container"><label id="4015780004-label" for="4015780004" class="label select__label">Are you a veteran or active member of the United States Armed Forces?</label><div class="select-shell remix-css-b62m3t-container"><span id="react-select-4015780004-live-region" class="remix-css-7pg0cj-a11yText"></span><span aria-live="polite" aria-atomic="false" aria-relevant="additions text" role="log" class="remix-css-7pg0cj-a11yText"></span><div><div class="select__control remix-css-13cymwt-control"><div class="select__value-container remix-css-hlgwow"><div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-4015780004-placeholder">Select...</div><div class="select__input-container remix-css-19bb58m"><input class="select__input" style="label:input;color:inherit;background:0;opacity:1;width:100%;grid-area:1 / 2;font:inherit;min-width:2px;border:0;margin:0;outline:0;padding:0" autocapitalize="none" autocomplete="off" autocorrect="off" id="4015780004" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-errormessage="4015780004-error" aria-invalid="false" aria-labelledby="4015780004-label" aria-required="false" role="combobox" aria-activedescendant="" aria-describedby="react-select-4015780004-placeholder 4015780004-error" enterkeyhint="done" data-fixture-field="34"></div>
+</div><div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button icon-button--sm" aria-label="Toggle flyout" tabindex="-1"></button>
+</div></div>
+</div></div>
+</div></div>
+</div><div class="application--submit"><button type="submit" class="btn btn--pill" aria-disabled="false">Submit application</button></div>
+</form>
+</main>
+<script>
+const recordedOptions = {"3": [["United States +1", "us", false], ["Afghanistan +93", "af", false], ["Åland Islands +358", "ax", false], ["Albania +355", "al", false], ["Algeria +213", "dz", false], ["American Samoa +1", "as", false], ["Andorra +376", "ad", false], ["Angola +244", "ao", false], ["Anguilla +1", "ai", false], ["Antigua & Barbuda +1", "ag", false], ["Argentina +54", "ar", false], ["Armenia +374", "am", false], ["Aruba +297", "aw", false], ["Ascension Island +247", "ac", false], ["Australia +61", "au", false], ["Austria +43", "at", false], ["Azerbaijan +994", "az", false], ["Bahamas +1", "bs", false], ["Bahrain +973", "bh", false], ["Bangladesh +880", "bd", false], ["Barbados +1", "bb", false], ["Belarus +375", "by", false], ["Belgium +32", "be", false], ["Belize +501", "bz", false], ["Benin +229", "bj", false], ["Bermuda +1", "bm", false], ["Bhutan +975", "bt", false], ["Bolivia +591", "bo", false], ["Bosnia & Herzegovina +387", "ba", false], ["Botswana +267", "bw", false], ["Brazil +55", "br", false], ["British Indian Ocean Territory +246", "io", false], ["British Virgin Islands +1", "vg", false], ["Brunei +673", "bn", false], ["Bulgaria +359", "bg", false], ["Burkina Faso +226", "bf", false], ["Burundi +257", "bi", false], ["Cambodia +855", "kh", false], ["Cameroon +237", "cm", false], ["Canada +1", "ca", false], ["Cape Verde +238", "cv", false], ["Caribbean Netherlands +599", "bq", false], ["Cayman Islands +1", "ky", false], ["Central African Republic +236", "cf", false], ["Chad +235", "td", false], ["Chile +56", "cl", false], ["China +86", "cn", false], ["Christmas Island +61", "cx", false], ["Cocos (Keeling) Islands +61", "cc", false], ["Colombia +57", "co", false], ["Comoros +269", "km", false], ["Congo - Brazzaville +242", "cg", false], ["Congo - Kinshasa +243", "cd", false], ["Cook Islands +682", "ck", false], ["Costa Rica +506", "cr", false], ["Côte d’Ivoire +225", "ci", false], ["Croatia +385", "hr", false], ["Cuba +53", "cu", false], ["Curaçao +599", "cw", false], ["Cyprus +357", "cy", false], ["Czechia +420", "cz", false], ["Denmark +45", "dk", false], ["Djibouti +253", "dj", false], ["Dominica +1", "dm", false], ["Dominican Republic +1", "do", false], ["Ecuador +593", "ec", false], ["Egypt +20", "eg", false], ["El Salvador +503", "sv", false], ["Equatorial Guinea +240", "gq", false], ["Eritrea +291", "er", false], ["Estonia +372", "ee", false], ["Eswatini +268", "sz", false], ["Ethiopia +251", "et", false], ["Falkland Islands +500", "fk", false], ["Faroe Islands +298", "fo", false], ["Fiji +679", "fj", false], ["Finland +358", "fi", false], ["France +33", "fr", false], ["French Guiana +594", "gf", false], ["French Polynesia +689", "pf", false], ["Gabon +241", "ga", false], ["Gambia +220", "gm", false], ["Georgia +995", "ge", false], ["Germany +49", "de", false], ["Ghana +233", "gh", false], ["Gibraltar +350", "gi", false], ["Greece +30", "gr", false], ["Greenland +299", "gl", false], ["Grenada +1", "gd", false], ["Guadeloupe +590", "gp", false], ["Guam +1", "gu", false], ["Guatemala +502", "gt", false], ["Guernsey +44", "gg", false], ["Guinea +224", "gn", false], ["Guinea-Bissau +245", "gw", false], ["Guyana +592", "gy", false], ["Haiti +509", "ht", false], ["Honduras +504", "hn", false], ["Hong Kong SAR China +852", "hk", false], ["Hungary +36", "hu", false], ["Iceland +354", "is", false], ["India +91", "in", false], ["Indonesia +62", "id", false], ["Iran +98", "ir", false], ["Iraq +964", "iq", false], ["Ireland +353", "ie", false], ["Isle of Man +44", "im", false], ["Israel +972", "il", false], ["Italy +39", "it", false], ["Jamaica +1", "jm", false], ["Japan +81", "jp", false], ["Jersey +44", "je", false], ["Jordan +962", "jo", false], ["Kazakhstan +7", "kz", false], ["Kenya +254", "ke", false], ["Kiribati +686", "ki", false], ["Kosovo +383", "xk", false], ["Kuwait +965", "kw", false], ["Kyrgyzstan +996", "kg", false], ["Laos +856", "la", false], ["Latvia +371", "lv", false], ["Lebanon +961", "lb", false], ["Lesotho +266", "ls", false], ["Liberia +231", "lr", false], ["Libya +218", "ly", false], ["Liechtenstein +423", "li", false], ["Lithuania +370", "lt", false], ["Luxembourg +352", "lu", false], ["Macao SAR China +853", "mo", false], ["Madagascar +261", "mg", false], ["Malawi +265", "mw", false], ["Malaysia +60", "my", false], ["Maldives +960", "mv", false], ["Mali +223", "ml", false], ["Malta +356", "mt", false], ["Marshall Islands +692", "mh", false], ["Martinique +596", "mq", false], ["Mauritania +222", "mr", false], ["Mauritius +230", "mu", false], ["Mayotte +262", "yt", false], ["Mexico +52", "mx", false], ["Micronesia +691", "fm", false], ["Moldova +373", "md", false], ["Monaco +377", "mc", false], ["Mongolia +976", "mn", false], ["Montenegro +382", "me", false], ["Montserrat +1", "ms", false], ["Morocco +212", "ma", false], ["Mozambique +258", "mz", false], ["Myanmar (Burma) +95", "mm", false], ["Namibia +264", "na", false], ["Nauru +674", "nr", false], ["Nepal +977", "np", false], ["Netherlands +31", "nl", false], ["New Caledonia +687", "nc", false], ["New Zealand +64", "nz", false], ["Nicaragua +505", "ni", false], ["Niger +227", "ne", false], ["Nigeria +234", "ng", false], ["Niue +683", "nu", false], ["Norfolk Island +672", "nf", false], ["North Korea +850", "kp", false], ["North Macedonia +389", "mk", false], ["Northern Mariana Islands +1", "mp", false], ["Norway +47", "no", false], ["Oman +968", "om", false], ["Pakistan +92", "pk", false], ["Palau +680", "pw", false], ["Palestinian Territories +970", "ps", false], ["Panama +507", "pa", false], ["Papua New Guinea +675", "pg", false], ["Paraguay +595", "py", false], ["Peru +51", "pe", false], ["Philippines +63", "ph", false], ["Poland +48", "pl", false], ["Portugal +351", "pt", false], ["Puerto Rico +1", "pr", false], ["Qatar +974", "qa", false], ["Réunion +262", "re", false], ["Romania +40", "ro", false], ["Russia +7", "ru", false], ["Rwanda +250", "rw", false], ["Samoa +685", "ws", false], ["San Marino +378", "sm", false], ["São Tomé & Príncipe +239", "st", false], ["Saudi Arabia +966", "sa", false], ["Senegal +221", "sn", false], ["Serbia +381", "rs", false], ["Seychelles +248", "sc", false], ["Sierra Leone +232", "sl", false], ["Singapore +65", "sg", false], ["Sint Maarten +1", "sx", false], ["Slovakia +421", "sk", false], ["Slovenia +386", "si", false], ["Solomon Islands +677", "sb", false], ["Somalia +252", "so", false], ["South Africa +27", "za", false], ["South Korea +82", "kr", false], ["South Sudan +211", "ss", false], ["Spain +34", "es", false], ["Sri Lanka +94", "lk", false], ["St. Barthélemy +590", "bl", false], ["St. Helena +290", "sh", false], ["St. Kitts & Nevis +1", "kn", false], ["St. Lucia +1", "lc", false], ["St. Martin +590", "mf", false], ["St. Pierre & Miquelon +508", "pm", false], ["St. Vincent & Grenadines +1", "vc", false], ["Sudan +249", "sd", false], ["Suriname +597", "sr", false], ["Svalbard & Jan Mayen +47", "sj", false], ["Sweden +46", "se", false], ["Switzerland +41", "ch", false], ["Syria +963", "sy", false], ["Taiwan +886", "tw", false], ["Tajikistan +992", "tj", false], ["Tanzania +255", "tz", false], ["Thailand +66", "th", false], ["Timor-Leste +670", "tl", false], ["Togo +228", "tg", false], ["Tokelau +690", "tk", false], ["Tonga +676", "to", false], ["Trinidad & Tobago +1", "tt", false], ["Tunisia +216", "tn", false], ["Turkey +90", "tr", false], ["Turkmenistan +993", "tm", false], ["Turks & Caicos Islands +1", "tc", false], ["Tuvalu +688", "tv", false], ["Uganda +256", "ug", false], ["Ukraine +380", "ua", false], ["United Arab Emirates +971", "ae", false], ["United Kingdom +44", "gb", false], ["Uruguay +598", "uy", false], ["U.S. Virgin Islands +1", "vi", false], ["Uzbekistan +998", "uz", false], ["Vanuatu +678", "vu", false], ["Vatican City +39", "va", false], ["Venezuela +58", "ve", false], ["Vietnam +84", "vn", false], ["Wallis & Futuna +681", "wf", false], ["Western Sahara +212", "eh", false], ["Yemen +967", "ye", false], ["Zambia +260", "zm", false], ["Zimbabwe +263", "zw", false]], "11": [["United States", "163139723004", false], ["Germany", "163139724004", false], ["United Kingdom", "163139725004", false], ["Argentina", "163139726004", false], ["Australia", "163139727004", false], ["Canada", "163139728004", false], ["India", "163139729004", false], ["Japan", "163139730004", false], ["Other", "163139731004", false]], "13": [["Yes", "1", false], ["No", "0", false]], "15": [["I am authorized to work in the country due to my nationality", "163139732004", false], ["I am authorized to work in the country based on a valid work permit and do not need a company to sponsor my visa", "163139733004", false], ["I am authorized to work in the country based on a valid work permit which needs to be sponsored by the company I work for", "163139734004", false], ["I am not authorized to work in the country and need visa support", "163139735004", false], ["Other", "163139736004", false]], "17": [["Yes", "1", false], ["No", "0", false]], "23": [["Events", "163139737004", false], ["Built In", "163139738004", false], ["LinkedIn", "163139739004", false], ["Google Search", "163139740004", false], ["Advertisements", "163139741004", false], ["Other job boards", "163139742004", false], ["LLMs (ChatGPT, etc.)", "163139743004", false], ["I'm a Vercel customer", "163139744004", false], ["Referral from a Vercel customer", "163139745004", false], ["Referral from a Vercel team member", "163139746004", false], ["Social media (X, Instagram, YouTube, etc.)", "163139747004", false], ["Other Content (news articles, podcasts, blogs)", "163139748004", false], ["Developer communities (GitHub, Hacker News, Reddit, etc.)", "163139749004", false], ["Other", "163139750004", false]], "25": [["Acknowledge/Confirm", "163139751004", false]], "27": [["I have reviewed and confirmed that all the information provided is accurate and complete.", "163139752004", false]], "29": [["Man", "4094149004", false], ["Non-binary", "4094147004", false], ["Woman", "4094144004", false], ["I prefer to self-describe", "4094143004", false], ["I don't wish to answer", "4094141004", false]], "30": [["Black or of African descent", "4094137004", false], ["East Asian", "4094135004", false], ["Hispanic, Latinx or of Spanish Origin", "4094133004", false], ["Indigenous, American Indian or Alaska Native", "4094131004", false], ["Middle Eastern or North African", "4094129004", false], ["Native Hawaiian or Pacific Islander", "4094128004", false], ["South Asian", "4094125004", false], ["Southeast Asian", "4094123004", false], ["White or European", "4094121004", false], ["I prefer to self-describe", "4094120004", false], ["I don't wish to answer", "4094119004", false]], "31": [["Asexual", "4094117004", false], ["Bisexual and/or pansexual", "4094115004", false], ["Gay", "4094113004", false], ["Heterosexual", "4094111004", false], ["Lesbian", "4094110004", false], ["Queer", "4094109004", false], ["I prefer to self-describe", "4094108004", false], ["I don't wish to answer", "4094107004", false]], "32": [["Yes", "4094104004", false], ["No", "4094102004", false], ["I prefer to self-describe", "4094099004", false], ["I don't wish to answer", "4094097004", false]], "33": [["Yes", "4094093004", false], ["No", "4094090004", false], ["I prefer to self-describe", "4094088004", false], ["I don't wish to answer", "4094087004", false]], "34": [["Yes, I am a veteran or active member", "4094083004", false], ["No, I am not a veteran or active member", "4094081004", false], ["I prefer to self-describe", "4094079004", false], ["I don't wish to answer", "4094077004", false]]};
+for (const [field, options] of Object.entries(recordedOptions)) {
+  const input = document.querySelector(`[data-fixture-field="${field}"]`);
+  if (!input) continue;
+  const control = input.closest('.select__control') ?? input;
+  const list = document.createElement('div');
+  list.className = 'select__menu';
+  list.id = `react-select-${input.id}-listbox`;
+  list.setAttribute('role', 'listbox');
+  list.dataset.offlineList = '';
+  list.hidden = true;
+  input.setAttribute('aria-controls', list.id);
+  for (const [index, [label, value, disabled]] of options.entries()) {
+    const option = document.createElement('div');
+    option.className = 'select__option';
+    option.id = `${list.id}-option-${index}`;
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.setAttribute('aria-disabled', String(disabled));
+    option.textContent = label;
+    option.addEventListener('click', () => {
+      if (disabled) return;
+      for (const item of list.children) item.setAttribute('aria-selected', String(item === option));
+      input.value = label;
+      input.dataset.optionValue = value;
+      input.setAttribute('aria-valuetext', label.trim());
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+      input.setAttribute('aria-expanded','false');
+      list.hidden = true;
+    });
+    list.append(option);
+  }
+  control.after(list);
+  control.addEventListener('click', () => {
+    for (const other of document.querySelectorAll('[data-offline-list]')) {
+      if (other === list) continue;
+      other.hidden = true;
+      document.querySelector(`[aria-controls="${CSS.escape(other.id)}"]`)?.setAttribute('aria-expanded','false');
+    }
+    list.hidden = !list.hidden;
+    input.setAttribute('aria-expanded', String(!list.hidden));
+  });
+}
+</script>
+</html>

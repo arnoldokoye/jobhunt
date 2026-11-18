@@ -9,7 +9,7 @@ description = "Local job application copilot that never submits"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = ["httpx>=0.27,<1", "PyYAML>=6,<7", "mcp>=1.12,<2"]
+dependencies = ["httpx>=0.27,<1", "PyYAML>=6,<7", "mcp>=1.12,<2", "playwright>=1.61,<2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
@@ -26,3 +26,4 @@ jobhunt = ["data/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["benchmark: offline Chromium benchmark for application forms"]

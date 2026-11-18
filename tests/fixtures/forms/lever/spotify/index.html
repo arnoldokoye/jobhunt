@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Senior Software Engineer - Enterprise AI</title>
+<style>
+body {font: 16px/1.5 system-ui, sans-serif; max-width: 55rem; margin: 2rem auto; padding: 1rem; color: #202938}
+h1, h2, h3 {line-height: 1.2}
+fieldset {margin: .8rem 0; padding: .9rem; border: 1px solid #bdcbd9}
+label {font-weight: 500}
+input, textarea, select, button {font: inherit}
+input:not([type=radio],[type=checkbox]), textarea, select {padding: .4rem; max-width: 100%}
+textarea {display: block; width: 96%; min-height: 4rem}
+button {padding: .35rem .7rem}
+.field-wrapper, .application-question, .ashby-application-form-field-entry {margin-bottom: .8rem}
+.application-field {margin-bottom: .65rem}
+.visually-hidden, .sr-only {position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0}
+[hidden], .iti__hide, [aria-hidden=true] {display:none!important}
+.select__control {border: 1px solid #bdcbd9; border-radius: .25rem; padding: .35rem}
+.select__control input[role=combobox] {min-height: 1.5rem}
+[data-offline-list] {max-height: 14rem; overflow-y: auto; padding: .25rem; border: 1px solid #bdcbd9; background: white; max-width: 28rem}
+[data-offline-list] [role=option] {padding: .25rem; cursor: pointer}
+[data-offline-list] [role=option]:hover, [data-offline-list] [role=option]:focus {background: #e6f1ff}
+[data-fixture-field].ashby-application-form-input-autocomplete {min-height: 1.25rem}
+.ashby-application-form-field-entry label {display: block}
+.ashby-application-form-input-radio-group-option label,
+.ashby-application-form-input-checkbox-group-option label {display: inline}
+.ashby-application-form-input-yesno-option[aria-pressed=true] {background: #d7e7fb}
+oc-personal-information, oc-oneclick-form, oc-input, oc-resume, oc-education, oc-experience {display: block; margin: .7rem 0}
+</style>
+<main>
+<h1>Senior Software Engineer - Enterprise AI</h1><p>Spotify</p>
+<form id="application-form" enctype="multipart/form-data" method="post" action="/__benchmark_submit"><div class="section page-centered application-form"><h4>Submit your application</h4><ul><li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div>
+<div class="application-field"><a class="postings-btn template-btn-utility visible-resume-upload"><span class="filename"></span><span class="default-label">ATTACH RESUME/CV</span><input class="application-file-input invisible-resume-upload" id="resume-upload-input" name="resume" tabindex="-1" type="file" data-fixture-field="0"></a><span class="resume-upload-failure"><div class="resume-upload-label">Couldn't auto-read resume.</div></span><span class="resume-upload-working"><div class="loading-indicator"></div>
+<div class="resume-upload-label">Analyzing resume...</div></span><span class="resume-upload-success"><div class="loading-indicator completed"></div>
+<div class="resume-upload-label">Success!</div></span></div>
+</label><span class="resume-upload-oversize"><p class="error-message">File exceeds the maximum upload size of <b>100MB</b>. Please try a smaller size.</p></span></li>
+<li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div>
+<div class="application-field"><input type="text" name="name" required="" data-fixture-field="1"></div>
+</label></li>
+<li class="application-question"><div class="application-label multiple-select">Pronouns</div><div class="application-field"><ul id="candidatePronounsCheckboxes"><div class="column-wrapper"><div class="table-row"><li class="column"><label><input type="checkbox" name="pronouns" value="He/him" class="standardPronounsOption" data-fixture-field="2"><span class="application-answer-alternative">He/him</span></label>
+</li><li class="column"><label><input type="checkbox" name="pronouns" value="She/her" class="standardPronounsOption" data-fixture-field="3"><span class="application-answer-alternative">She/her</span></label>
+</li><li class="column"><label><input type="checkbox" name="pronouns" value="They/them" class="standardPronounsOption" data-fixture-field="4"><span class="application-answer-alternative">They/them</span></label>
+</li></div>
+<div class="table-row"><li class="column"><label><input type="checkbox" name="pronouns" value="Xe/xem" class="standardPronounsOption" data-fixture-field="5"><span class="application-answer-alternative">Xe/xem</span></label>
+</li><li class="column"><label><input type="checkbox" name="pronouns" value="Ze/hir" class="standardPronounsOption" data-fixture-field="6"><span class="application-answer-alternative">Ze/hir</span></label>
+</li><li class="column"><label><input type="checkbox" name="pronouns" value="Ey/em" class="standardPronounsOption" data-fixture-field="7"><span class="application-answer-alternative">Ey/em</span></label>
+</li></div>
+<div class="table-row"><li class="column"><label><input type="checkbox" name="pronouns" value="Hir/hir" class="standardPronounsOption" data-fixture-field="8"><span class="application-answer-alternative">Hir/hir</span></label>
+</li><li class="column"><label><input type="checkbox" name="pronouns" value="Fae/faer" class="standardPronounsOption" data-fixture-field="9"><span class="application-answer-alternative">Fae/faer</span></label>
+</li><li class="column"><label><input type="checkbox" name="pronouns" value="Hu/hu" class="standardPronounsOption" data-fixture-field="10"><span class="application-answer-alternative">Hu/hu</span></label>
+</li></div>
+</div><hr><li><label><input type="checkbox" name="pronouns" value="Use name only" id="useNameOnlyPronounsOption" data-fixture-field="11"><span class="application-answer-alternative">Use name only</span></label>
+</li><hr><li><label><input type="checkbox" value="Custom" id="customPronounsOption" data-fixture-field="12"><span class="application-answer-alternative">Custom</span></label>
+<input class="card-field-input" style="display:none;" id="customPronounsTextField" type="text" maxlength="40" placeholder="Write here..." name="pronouns" hidden=""></li>
+<p class="description">Let the employer know what pronouns you use so that they can address you correctly.</p></ul>
+</div></li>
+<li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div>
+<div class="application-field"><input name="email" type="email" pattern="[a-zA-Z0-9.#$%&amp;'*+\/=?^_`{|}~][a-zA-Z0-9.!#$%&amp;'*+\/=?^_`{|}~-]*@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*" required="" data-fixture-field="14"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">Phone <span class="required">✱</span></div>
+<div class="application-field"><input type="text" name="phone" required="" data-fixture-field="15"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div>
+<div class="application-field"><input class="location-input" id="location-input" type="text" maxlength="100" name="location" required="" data-fixture-field="16"><div class="momentum-body flex flex-column items-start width-full height-auto bg-gray-800 text-gray-200 rounded dropdown-container"><div class="dropdown-results width-full cursor-pointer"></div>
+<div class="dropdown-no-results width-full break-word py1 px2 pointer-events-none">No location found. Try entering a different location</div><div class="dropdown-loading-results width-full break-word height-full py1 px2 pointer-events-none"><div class="theme-inverse items-center"><span>Loading</span></div>
+</div></div>
+</div></label>
+</li><li class="application-question"><label><div class="application-label">Current company <span class="required">✱</span></div>
+<div class="application-field"><input type="text" name="org" required="" data-fixture-field="17"></div>
+</label></li>
+</ul></div>
+<div class="section page-centered application-form"><h4>Links</h4><ul><li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]" data-fixture-field="18"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">GitHub URL</div><div class="application-field"><input type="text" name="urls[GitHub]" data-fixture-field="19"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">Portfolio URL</div><div class="application-field"><input type="text" name="urls[Portfolio]" data-fixture-field="20"></div>
+</label></li>
+<li class="application-question"><label><div class="application-label">Other website</div><div class="application-field"><input type="text" name="urls[Other]" data-fixture-field="21"></div>
+</label></li>
+</ul></div>
+<div class="section page-centered application-form"><h4>Previous Spotify Employment</h4><ul><li class="application-question custom-question"><div><div class="application-label full-width multiple-select"><div class="text">Have you ever been previously employed by Spotify?<span class="required">✱</span></div>
+</div><div class="application-field full-width required-field"><ul><li><label><input type="checkbox" name="cards[92a51f92-d683-4f7b-be57-e25376f60abe][field0]" value="No" required="" data-fixture-field="22"><span class="application-answer-alternative">No</span></label>
+</li><li><label><input type="checkbox" name="cards[92a51f92-d683-4f7b-be57-e25376f60abe][field0]" value="Yes - Intern" required="" data-fixture-field="23"><span class="application-answer-alternative">Yes - Intern</span></label>
+</li><li><label><input type="checkbox" name="cards[92a51f92-d683-4f7b-be57-e25376f60abe][field0]" value="Yes - Full Time Employment" required="" data-fixture-field="24"><span class="application-answer-alternative">Yes - Full Time Employment</span></label>
+</li></ul>
+</div></div>
+</li></ul>
+</div><div class="section page-centered application-form"><hr><h4>Demographic Survey</h4><div class="application-question"><label><div class="application-label">What is your location?</div><div class="application-field"><div class="application-dropdown"><select class="candidate-location" data-fixture-field="25"><option value="">Select...</option><option value="AF">Afghanistan</option><option value="AL">Albania</option><option value="DZ">Algeria</option><option value="AS">American Samoa</option><option value="AD">Andorra</option><option value="AO">Angola</option><option value="AI">Anguilla</option><option value="AQ">Antarctica</option><option value="AG">Antigua and Barbuda</option><option value="AR">Argentina</option><option value="AM">Armenia</option><option value="AW">Aruba</option><option value="AU">Australia</option><option value="AT">Austria</option><option value="AZ">Azerbaijan</option><option value="BS">Bahamas</option><option value="BH">Bahrain</option><option value="BD">Bangladesh</option><option value="BB">Barbados</option><option value="BY">Belarus</option><option value="BE">Belgium</option><option value="BZ">Belize</option><option value="BJ">Benin</option><option value="BM">Bermuda</option><option value="BT">Bhutan</option><option value="BO">Bolivia</option><option value="BQ">Bonaire, Sint Eustatius and Saba</option><option value="BA">Bosnia and Herzegovina</option><option value="BW">Botswana</option><option value="BV">Bouvet Island</option><option value="BR">Brazil</option><option value="IO">British Indian Ocean Territory</option><option value="BN">Brunei</option><option value="BG">Bulgaria</option><option value="BF">Burkina Faso</option><option value="BI">Burundi</option><option value="KH">Cambodia</option><option value="CM">Cameroon</option><option value="CA">Canada</option><option value="CV">Cape Verde</option><option value="KY">Cayman Islands</option><option value="CF">Central African Republic</option><option value="TD">Chad</option><option value="CL">Chile</option><option value="CN">China</option><option value="CX">Christmas Island</option><option value="CC">Cocos (Keeling) Islands</option><option value="CO">Colombia</option><option value="KM">Comoros</option><option value="CG">Congo</option><option value="CD">Congo, the Democratic Republic of the</option><option value="CK">Cook Islands</option><option value="CR">Costa Rica</option><option value="HR">Croatia</option><option value="CU">Cuba</option><option value="CW">Curaçao</option><option value="CY">Cyprus</option><option value="CZ">Czech Republic</option><option value="DK">Denmark</option><option value="DJ">Djibouti</option><option value="DM">Dominica</option><option value="DO">Dominican Republic</option><option value="EC">Ecuador</option><option value="EG">Egypt</option><option value="SV">El Salvador</option><option value="GQ">Equatorial Guinea</option><option value="ER">Eritrea</option><option value="EE">Estonia</option><option value="SZ">Eswatini</option><option value="ET">Ethiopia</option><option value="FK">Falkland Islands</option><option value="FO">Faroe Islands</option><option value="FJ">Fiji</option><option value="FI">Finland</option><option value="FR">France</option><option value="GF">French Guiana</option><option value="PF">French Polynesia</option><option value="TF">French Southern Territories</option><option value="GA">Gabon</option><option value="GM">Gambia</option><option value="GE">Georgia</option><option value="DE">Germany</option><option value="GH">Ghana</option><option value="GI">Gibraltar</option><option value="GR">Greece</option><option value="GL">Greenland</option><option value="GD">Grenada</option><option value="GP">Guadeloupe</option><option value="GU">Guam</option><option value="GT">Guatemala</option><option value="GG">Guernsey</option><option value="GN">Guinea</option><option value="GW">Guinea-Bissau</option><option value="GY">Guyana</option><option value="HT">Haiti</option><option value="HM">Heard Island and McDonald Islands</option><option value="VA">Holy See (Vatican City State)</option><option value="HN">Honduras</option><option value="HK">Hong Kong</option><option value="HU">Hungary</option><option value="IS">Iceland</option><option value="IN">India</option><option value="ID">Indonesia</option><option value="IR">Iran</option><option value="IQ">Iraq</option><option value="IE">Ireland</option><option value="IM">Isle of Man</option><option value="IL">Israel</option><option value="IT">Italy</option><option value="CI">Ivory Coast</option><option value="JM">Jamaica</option><option value="JP">Japan</option><option value="JE">Jersey</option><option value="JO">Jordan</option><option value="KZ">Kazakhstan</option><option value="KE">Kenya</option><option value="KI">Kiribati</option><option value="XK">Kosovo</option><option value="KW">Kuwait</option><option value="KG">Kyrgyzstan</option><option value="LA">Laos</option><option value="LV">Latvia</option><option value="LB">Lebanon</option><option value="LS">Lesotho</option><option value="LR">Liberia</option><option value="LY">Libya</option><option value="LI">Liechtenstein</option><option value="LT">Lithuania</option><option value="LU">Luxembourg</option><option value="MO">Macao</option><option value="MK">Macedonia, the Former Yugoslav Republic of</option><option value="MG">Madagascar</option><option value="MW">Malawi</option><option value="MY">Malaysia</option><option value="MV">Maldives</option><option value="ML">Mali</option><option value="MT">Malta</option><option value="MH">Marshall Islands</option><option value="MQ">Martinique</option><option value="MR">Mauritania</option><option value="MU">Mauritius</option><option value="YT">Mayotte</option><option value="MX">Mexico</option><option value="FM">Micronesia, Federated States of</option><option value="MD">Moldova</option><option value="MC">Monaco</option><option value="MN">Mongolia</option><option value="ME">Montenegro</option><option value="MS">Montserrat</option><option value="MA">Morocco</option><option value="MZ">Mozambique</option><option value="MM">Myanmar</option><option value="NA">Namibia</option><option value="NR">Nauru</option><option value="NP">Nepal</option><option value="NL">Netherlands</option><option value="NC">New Caledonia</option><option value="NZ">New Zealand</option><option value="NI">Nicaragua</option><option value="NE">Niger</option><option value="NG">Nigeria</option><option value="NU">Niue</option><option value="NF">Norfolk Island</option><option value="KP">North Korea</option><option value="MP">Northern Mariana Islands</option><option value="NO">Norway</option><option value="OM">Oman</option><option value="PK">Pakistan</option><option value="PW">Palau</option><option value="PS">Palestine, State of</option><option value="PA">Panama</option><option value="PG">Papua New Guinea</option><option value="PY">Paraguay</option><option value="PE">Peru</option><option value="PH">Philippines</option><option value="PN">Pitcairn</option><option value="PL">Poland</option><option value="PT">Portugal</option><option value="PR">Puerto Rico</option><option value="QA">Qatar</option><option value="RO">Romania</option><option value="RU">Russia</option><option value="RW">Rwanda</option><option value="RE">Réunion</option><option value="BL">Saint Barthélemy</option><option value="SH">Saint Helena, Ascension and Tristan da Cunha</option><option value="KN">Saint Kitts and Nevis</option><option value="LC">Saint Lucia</option><option value="MF">Saint Martin (French part)</option><option value="PM">Saint Pierre and Miquelon</option><option value="VC">Saint Vincent and the Grenadines</option><option value="WS">Samoa</option><option value="SM">San Marino</option><option value="ST">Sao Tome and Principe</option><option value="SA">Saudi Arabia</option><option value="SN">Senegal</option><option value="RS">Serbia</option><option value="SC">Seychelles</option><option value="SL">Sierra Leone</option><option value="SG">Singapore</option><option value="SX">Sint Maarten (Dutch part)</option><option value="SK">Slovakia</option><option value="SI">Slovenia</option><option value="SB">Solomon Islands</option><option value="SO">Somalia</option><option value="ZA">South Africa</option><option value="GS">South Georgia and the South Sandwich Islands</option><option value="KR">South Korea</option><option value="SS">South Sudan</option><option value="ES">Spain</option><option value="LK">Sri Lanka</option><option value="SD">Sudan</option><option value="SR">Suriname</option><option value="SJ">Svalbard and Jan Mayen</option><option value="SE">Sweden</option><option value="CH">Switzerland</option><option value="SY">Syria</option><option value="TW">Taiwan</option><option value="TJ">Tajikistan</option><option value="TZ">Tanzania</option><option value="TH">Thailand</option><option value="TL">Timor-Leste</option><option value="TG">Togo</option><option value="TK">Tokelau</option><option value="TO">Tonga</option><option value="TT">Trinidad and Tobago</option><option value="TN">Tunisia</option><option value="TR">Turkey</option><option value="TM">Turkmenistan</option><option value="TC">Turks and Caicos Islands</option><option value="TV">Tuvalu</option><option value="UG">Uganda</option><option value="UA">Ukraine</option><option value="AE">United Arab Emirates</option><option value="GB">United Kingdom</option><option value="US">United States</option><option value="UM">United States Minor Outlying Islands</option><option value="UY">Uruguay</option><option value="UZ">Uzbekistan</option><option value="VU">Vanuatu</option><option value="VE">Venezuela</option><option value="VN">Vietnam</option><option value="VG">Virgin Islands, British</option><option value="VI">Virgin Islands, U.S.</option><option value="WF">Wallis and Futuna</option><option value="EH">Western Sahara</option><option value="YE">Yemen</option><option value="ZM">Zambia</option><option value="ZW">Zimbabwe</option><option value="AX">Åland Islands</option></select></div>
+</div></label>
+</div></div>
+<div class="section page-centered application-form hidden" id="countrySurvey_US
+
+"><hr><h4>Demographic Questions for Spotify</h4><p>We’d like to know a little more about you. Answering is completely voluntary, but we'll be forever grateful since the information will help us evaluate and improve our recruitment, diversity and belonging efforts.
+
+Whether or not you choose to answer the questions will not affect your job application with us.
+Any information you submit here will be kept secure, pseudonymized, confidential and completely separate from your personal data and job application.
+
+By answering this survey, you consent to our processing of your responses for the purposes listed above.
+
+You have the right to withdraw your consent at any time by contacting us. For more information about how we process your personal data and how to contact us, please select below for our Candidate Privacy Policy.
+
+
+Thank you!
+
+
+https://www.spotifyjobs.com/candidate-privacy-policy
+</p><ul><li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What best describes your gender?</div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field0]" value="Woman"><span class="application-answer-alternative">Woman</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field0]" value="Man"><span class="application-answer-alternative">Man</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field0]" value="Non-binary"><span class="application-answer-alternative">Non-binary</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field0]" value="I use another term"><span class="application-answer-alternative">I use another term</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field0]" value="Prefer not to disclose"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li></ul>
+</div></li>
+<li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What is your race/ethnicity?:</div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="American Indian or Alaska Native"><span class="application-answer-alternative">American Indian or Alaska Native</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="Asian"><span class="application-answer-alternative">Asian</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="Black or African American"><span class="application-answer-alternative">Black or African American</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="Hispanic or Latino"><span class="application-answer-alternative">Hispanic or Latino</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="Native Hawaiian or Other Pacific Islander"><span class="application-answer-alternative">Native Hawaiian or Other Pacific Islander</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="Two or More Races"><span class="application-answer-alternative">Two or More Races</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="White (Not Hispanic or Latino)"><span class="application-answer-alternative">White (Not Hispanic or Latino)</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field1]" value="Prefer not to disclose"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li></ul>
+</div></li>
+<li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">Are you a veteran/have you served in the military? </div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field2]" value="Yes"><span class="application-answer-alternative">Yes</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field2]" value="No"><span class="application-answer-alternative">No</span></label>
+</li><li><label><input type="radio" name="surveysResponses[cbf1b3c9-4157-4ddd-a66e-41dae0d8badb][responses][field2]" value="Prefer not to disclose"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li></ul>
+</div></li>
+</ul></div>
+<div class="section page-centered application-form hidden" id="countrySurvey_AL_DZ_AS_AD_AO_AI_AQ_AG_AR_AM_AW_AU_AT_BS_BB_BE_BZ_BJ_BM_BO_BA_BW_BR_BV_IO_BN_BG_BI_KH_CM_CA_CV_KY_CF_TD_CL_CN_CX_CC_CO_KM_CG_CD_CK_CR_HR_CU_CW_CY_CZ_DK_DJ_DM_DO_EC_SV_GQ_ER_EE_SZ_ET_FK_FO_FJ_FI_FR_GF_PF_TF_GA_GM_GE_DE_GH_GI_GR_GL_GD_GP_GU_GT_GG_GN_GW_GY_HT_HM_HN_HK_HU_IS_IN_ID_IE_IM_IT_CI_JM_JP_JE_KE_KI_LA_LV_LS_LR_LY_LI_LT_LU_MO_MK_MG_MW_MY_MV_ML_MT_MH_MQ_MR_MU_YT_MX_FM_MD_MC_MN_ME_MS_MM_NA_NR_NP_NL_NC_NZ_NI_NE_NG_NU_NF_MP_NO_PW_PA_PG_PY_PE_PH_PN_PL_PT_PR_RO_RW_RE_BL_SH_KN_LC_MF_PM_VC_WS_SM_ST_SN_SC_SL_SG_SX_SK_SI_SB_SO_ZA_GS_KR_ES_LK_SD_SS_SR_SE_CH_TW_TZ_TH_TL_TG_TK_TO_TT_TR_TM_TC_TV_UG_UA_UM_UY_VU_VE_VN_VG_VI_WF_EH_ZM_ZW_AX
+
+"><hr><h4>Demographic Question for Spotify</h4><p>We’d like to know a little more about you. Answering is completely voluntary, but we'll be forever grateful since the information will help us evaluate and improve our recruitment, diversity and belonging efforts.
+
+Whether or not you choose to answer the questions will not affect your job application with us. Any information you submit here will be kept secure, pseudonymized, confidential and completely separate from your personal data and job application.
+
+By answering this survey, you consent to our processing of your responses for the purposes listed above.
+
+You have the right to withdraw your consent at any time by contacting us. For more information about how we process your personal data and how to contact us, please select below for our Candidate Privacy Policy.
+
+Thank you!
+
+https://www.spotifyjobs.com/candidate-privacy-policy
+</p><ul><li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What best describes your gender?</div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[380b7dba-8003-486d-b65d-28bf53a52415][responses][field0]" value="Woman"><span class="application-answer-alternative">Woman</span></label>
+</li><li><label><input type="radio" name="surveysResponses[380b7dba-8003-486d-b65d-28bf53a52415][responses][field0]" value="Man"><span class="application-answer-alternative">Man</span></label>
+</li><li><label><input type="radio" name="surveysResponses[380b7dba-8003-486d-b65d-28bf53a52415][responses][field0]" value="Non-binary"><span class="application-answer-alternative">Non-binary</span></label>
+</li><li><label><input type="radio" name="surveysResponses[380b7dba-8003-486d-b65d-28bf53a52415][responses][field0]" value="I use another term"><span class="application-answer-alternative">I use another term</span></label>
+</li><li><label><input type="radio" name="surveysResponses[380b7dba-8003-486d-b65d-28bf53a52415][responses][field0]" value="Prefer not to disclose"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li></ul>
+</div></li>
+</ul></div>
+<div class="section page-centered application-form hidden" id="countrySurvey_AF_AZ_BH_BD_BY_BT_BQ_BF_EG_VA_IR_IQ_IL_KZ_KW_KG_LB_MA_MZ_KP_PK_OM_PS_RU_SA_RS_SY_TJ_TN_YE
+
+"><hr><h4>Demographic Survey for Spotify</h4><p>We’d like to know a little more about you. Answering is completely voluntary, but we'll be forever grateful since the information will help us evaluate and improve our recruitment, diversity and belonging efforts.
+
+Whether or not you choose to answer the questions will not affect your job application with us. Any information you submit here will be kept secure, pseudonymized, confidential and completely separate from your personal data and job application.
+
+By answering this survey, you consent to our processing of your responses for the purposes listed above.
+
+You have the right to withdraw your consent at any time by contacting us. For more information about how we process your personal data and how to contact us, please select below for our Candidate Privacy Policy.
+
+Thank you!
+
+https://www.spotifyjobs.com/candidate-privacy-policy </p><ul><li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What gender do you identify with?</div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[414f4bab-5e29-4f62-ba71-2e6d2442df59][responses][field0]" value="Woman"><span class="application-answer-alternative">Woman</span></label>
+</li><li><label><input type="radio" name="surveysResponses[414f4bab-5e29-4f62-ba71-2e6d2442df59][responses][field0]" value="Man"><span class="application-answer-alternative">Man</span></label>
+</li><li><label><input type="radio" name="surveysResponses[414f4bab-5e29-4f62-ba71-2e6d2442df59][responses][field0]" value="Choose Not to Disclose "><span class="application-answer-alternative">Choose Not to Disclose </span></label>
+</li></ul>
+</div></li>
+</ul></div>
+<div class="section page-centered application-form hidden" id="countrySurvey_GB
+
+"><hr><h4>Demographic Questions from Spotify</h4><p>We’d like to know a little more about you. Answering is completely voluntary, but we'll be forever grateful since the information will help us evaluate and improve our recruitment, diversity and belonging efforts.
+
+Whether or not you choose to answer the questions will not affect your job application with us. Any information you submit here will be kept secure, pseudonymized, confidential and completely separate from your personal data and job application.
+
+By answering this survey, you consent to our processing of your responses for the purposes listed above.
+
+You have the right to withdraw your consent at any time by contacting us. For more information about how we process your personal data and how to contact us, please select below for our Candidate Privacy Policy.
+
+Thank you!
+
+
+https://www.spotifyjobs.com/candidate-privacy-policy</p><ul><li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What best describes your gender?</div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field0]" value="Woman"><span class="application-answer-alternative">Woman</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field0]" value="Man"><span class="application-answer-alternative">Man</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field0]" value="Non-binary"><span class="application-answer-alternative">Non-binary</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field0]" value="I use another term"><span class="application-answer-alternative">I use another term</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field0]" value="Prefer not to disclose"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li></ul>
+</div></li>
+<li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What best describes your ethnicity? </div></div>
+<div class="application-field full-width"><ul><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Any other ethnic group"><span class="application-answer-alternative">Any other ethnic group</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Arab"><span class="application-answer-alternative">Arab</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Asian/Asian British: Any other Asian background"><span class="application-answer-alternative">Asian/Asian British: Any other Asian background</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Asian/Asian British: Bangladeshi "><span class="application-answer-alternative">Asian/Asian British: Bangladeshi </span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Asian/Asian British: Chinese "><span class="application-answer-alternative">Asian/Asian British: Chinese </span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Asian/Asian British: Indian"><span class="application-answer-alternative">Asian/Asian British: Indian</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Asian/Asian British: Pakistani "><span class="application-answer-alternative">Asian/Asian British: Pakistani </span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Black/Black British: African"><span class="application-answer-alternative">Black/Black British: African</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Black/Black British: Any other Black/ African / Caribbean background"><span class="application-answer-alternative">Black/Black British: Any other Black/ African / Caribbean background</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Black/Black British: Caribbean"><span class="application-answer-alternative">Black/Black British: Caribbean</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Mixed: Any other mixed background"><span class="application-answer-alternative">Mixed: Any other mixed background</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Mixed: White and Asian"><span class="application-answer-alternative">Mixed: White and Asian</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Mixed: White and Black African"><span class="application-answer-alternative">Mixed: White and Black African</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Mixed: White and Black Caribbean"><span class="application-answer-alternative">Mixed: White and Black Caribbean</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="Prefer not to disclose"><span class="application-answer-alternative">Prefer not to disclose</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="White: Any other White background"><span class="application-answer-alternative">White: Any other White background</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="White: English/Welsh/Scottish/Northern Irish/British"><span class="application-answer-alternative">White: English/Welsh/Scottish/Northern Irish/British</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="White: Irish"><span class="application-answer-alternative">White: Irish</span></label>
+</li><li><label><input type="radio" name="surveysResponses[46c5c4bd-a2d2-43e8-85a4-eefa9d51dff2][responses][field1]" value="White: Irish Traveller / Minkiers / Pavees (Previously known as Gypsy) 3"><span class="application-answer-alternative">White: Irish Traveller / Minkiers / Pavees (Previously known as Gypsy) 3</span></label>
+</li></ul>
+</div></li>
+</ul></div>
+<div class="section page-centered application-form"><hr><ul><li class="application-question"><div class="application-field full-width"><p>By applying for this position, your data will be processed as per Spotify's <a rel="noopener" class="text-gray-700" target="_blank">Privacy Policy</a>.</p><ul><li><label><span class="">Spotify has my consent to contact me about future job opportunities.</span><input type="checkbox" name="consent[marketing]" value="1" data-fixture-field="74"></label>
+</li></ul>
+</div></li>
+</ul></div>
+<div class="section page-centered application-form last-section-apply"><button id="btn-submit" type="button" class="postings-btn template-btn-submit hex-color">Submit application</button></div>
+</form>
+</main>
+</html>

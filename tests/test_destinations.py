@@ -60,3 +60,13 @@ def test_apply_skill_checks_destination_and_stops_at_review():
         assert "submit, apply, send, confirm, finish or complete" in policy
         assert "Never press Enter in any form field" in policy
         assert "before the final review page action" in policy
+
+
+def test_smartrecruiters_verifies_only_a_stored_publication():
+    url = "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    job = {"source": "smartrecruiters", "url": url}
+    assert verify_destination(job, url + "?dcr_ci=Acme")["status"] == "verified"
+    assert verify_destination(job, url + "?dcr_ci=Other")["status"] == "needs_user_check"
+    assert verify_destination(job, url[:-1] + "f")["status"] == "needs_user_check"
+    job["url"] = "https://jobs.smartrecruiters.com/Acme/123-example-role?oga=true"
+    assert verify_destination(job, url)["status"] == "needs_user_check"

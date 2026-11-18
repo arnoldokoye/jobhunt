@@ -4,6 +4,7 @@ identity:
   first_name: Jordan
   last_name: Rivera
   email: jordan.rivera@example.com
+  phone: +1 202-555-0143
   country: US
 
 education:

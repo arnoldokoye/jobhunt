@@ -1,0 +1,52 @@
+source: https://jobs.smartrecruiters.com/BoschGroup/744000162350848-software-integration-engineer-multiple-positions-ref301293h?oga=true
+captured: '2026-11-18'
+ats: smartrecruiters
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: Autofill from resume
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: First name*
+  expected: Jordan
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Last name*
+  expected: Rivera
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Email*
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Confirm your email*
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: City*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: Country code
+  expected: '+1'
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Phone number
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: LinkedIn
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: Website
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Resume
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: Let the company know about your interest working there
+  expected: ASK_USER

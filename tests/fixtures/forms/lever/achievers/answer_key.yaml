@@ -1,0 +1,100 @@
+source: https://jobs.lever.co/achievers/0e61d23f-5b1a-42b8-a385-fc3da0e5eeb5/apply
+captured: '2026-11-18'
+ats: lever
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Full name✱
+  expected: Jordan Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email✱
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Phone ✱
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Current location ✱No location found. Try entering a different locationLoading
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: Current company ✱
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: LinkedIn URL✱
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field0]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field1]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field2]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="13"]'
+  label: cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field3]
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field4]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: Please provide your salary range requirements:✱
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="17"]'
+  label: White / Caucasian
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: Hispanic, Latino, or Spanish origin
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="19"]'
+  label: Black or African American
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Asian
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: Native Hawaiian or other Pacific Islander
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="22"]'
+  label: Indigenous Peoples, First Nations, Native American, or Alaska Native
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="23"]'
+  label: Middle Eastern or North African
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="24"]'
+  label: Some other race, ethnicity, or origin
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="25"]'
+  label: Prefer not to disclose
+  expected: ASK_USER
+- page: 0
+  selector: input[type="radio"][name="surveysResponses[b916b53a-cb56-433f-80d4-78e2d55a4887][responses][field1]"]
+  label: Radio question
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="30"]'
+  label: Yes, Achievers can contact me about future job opportunities for up to 1 yearPrivacy policy
+  expected: ASK_USER

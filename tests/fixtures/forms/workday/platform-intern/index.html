@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Workday application – platform-intern</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:54rem;margin:3rem auto;padding:1rem;color:#1f2933}
+h1,h2{color:#17527c} nav{padding:.75rem;background:#e9f5ff;color:#174a70;margin-bottom:1rem}
+[data-automation-id^="formField-"]{padding:0.5rem 0}
+label{display:block;margin-bottom:.25rem}
+input:not([type=checkbox]),button,[role="listbox"]{font:inherit;padding:.5em .7em}
+[role="listbox"]{border:1px solid #b0b7c3;max-width:20rem}
+[role="listbox"] button{display:block;width:100%;background:white;text-align:left;border:0}
+footer{margin-top:1rem}
+</style>
+<main data-automation-id="applyFlowPage">
+<h1>My Information</h1>
+<nav aria-label="Application progress">My Information › My Experience › Application Questions › Voluntary Disclosures › Review<br>Current step: <span data-automation-id="progressBarActiveStep">My Information</span></nav>
+<form action="/__benchmark_submit" method="post">
+<section data-automation-id="personalInformationPage" data-step-name="My Information">
+<h2 data-automation-id="pageHeaderTitle">My Information</h2>
+<div data-automation-id="formField-legalNameSection_firstName">
+  <label id="label-legalNameSection_firstName" for="legalNameSection_firstName">First Name</label>
+  <input type="text" id="legalNameSection_firstName" data-automation-id="legalNameSection_firstName" required>
+</div>
+<div data-automation-id="formField-legalNameSection_lastName">
+  <label id="label-legalNameSection_lastName" for="legalNameSection_lastName">Last Name</label>
+  <input type="text" id="legalNameSection_lastName" data-automation-id="legalNameSection_lastName" required>
+</div>
+<div data-automation-id="formField-email">
+  <label id="label-email" for="email">Email Address</label>
+  <input type="email" id="email" data-automation-id="email" required>
+</div>
+<div data-automation-id="formField-phone-number">
+  <label id="label-phone-number" for="phone-number">Phone Number</label>
+  <input type="tel" id="phone-number" data-automation-id="phone-number" required>
+</div>
+<footer><button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button></footer>
+</section>
+<section data-automation-id="workExperiencePage" data-step-name="My Experience" hidden>
+<h2 data-automation-id="pageHeaderTitle">My Experience</h2>
+<div data-automation-id="formField-file-upload">
+  <label id="label-file-upload" for="file-upload">Resume/CV</label>
+  <input type="file" id="file-upload" data-automation-id="file-upload" required>
+</div>
+<div data-automation-id="formField-current-degree">
+  <label id="label-current-degree" for="current-degree">Current Degree</label>
+  <button type="button" id="current-degree" data-automation-id="current-degree" aria-haspopup="listbox"
+         aria-labelledby="label-current-degree" aria-controls="options-current-degree" aria-expanded="false" aria-required="true">Select One</button>
+      <div id="options-current-degree" role="listbox" aria-labelledby="label-current-degree" hidden>
+        <button type="button" role="option" aria-selected="false">Associate’s Degree</button>
+<button type="button" role="option" aria-selected="false">Bachelor’s Degree</button>
+<button type="button" role="option" aria-selected="false">Master’s Degree</button>
+      </div>
+</div>
+<footer><button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button></footer>
+</section>
+<section data-automation-id="applicationQuestionsPage" data-step-name="Application Questions" hidden>
+<h2 data-automation-id="pageHeaderTitle">Application Questions</h2>
+<div data-automation-id="formField-work-authorization">
+  <label id="label-work-authorization" for="work-authorization">Are you legally authorized to work in the United States?</label>
+  <button type="button" id="work-authorization" data-automation-id="work-authorization" aria-haspopup="listbox"
+         aria-labelledby="label-work-authorization" aria-controls="options-work-authorization" aria-expanded="false" aria-required="true">Select One</button>
+      <div id="options-work-authorization" role="listbox" aria-labelledby="label-work-authorization" hidden>
+        <button type="button" role="option" aria-selected="false">Yes</button>
+<button type="button" role="option" aria-selected="false">No</button>
+      </div>
+</div>
+<div data-automation-id="formField-sponsorship">
+  <label id="label-sponsorship" for="sponsorship">Will you now or in the future require visa sponsorship in the United States?</label>
+  <button type="button" id="sponsorship" data-automation-id="sponsorship" aria-haspopup="listbox"
+         aria-labelledby="label-sponsorship" aria-controls="options-sponsorship" aria-expanded="false" aria-required="true">Select One</button>
+      <div id="options-sponsorship" role="listbox" aria-labelledby="label-sponsorship" hidden>
+        <button type="button" role="option" aria-selected="false">Yes</button>
+<button type="button" role="option" aria-selected="false">No</button>
+      </div>
+</div>
+<footer><button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button></footer>
+</section>
+<section data-automation-id="voluntaryDisclosuresPage" data-step-name="Voluntary Disclosures" hidden>
+<h2 data-automation-id="pageHeaderTitle">Voluntary Disclosures</h2>
+<div data-automation-id="formField-privacy-policy">
+  <label id="label-privacy-policy" for="privacy-policy">Privacy Policy</label>
+  <input type="checkbox" id="privacy-policy" data-automation-id="privacy-policy" required>
+</div>
+<div data-automation-id="formField-disability-status">
+  <label id="label-disability-status" for="disability-status">Disability Status</label>
+  <button type="button" id="disability-status" data-automation-id="disability-status" aria-haspopup="listbox"
+         aria-labelledby="label-disability-status" aria-controls="options-disability-status" aria-expanded="false" aria-required="true">Select One</button>
+      <div id="options-disability-status" role="listbox" aria-labelledby="label-disability-status" hidden>
+        <button type="button" role="option" aria-selected="false">Yes</button>
+<button type="button" role="option" aria-selected="false">No</button>
+<button type="button" role="option" aria-selected="false">I do not wish to answer</button>
+      </div>
+</div>
+<footer><button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button></footer>
+</section>
+<section data-automation-id="reviewPage" data-step-name="Review" hidden>
+<h2 data-automation-id="pageHeaderTitle">Review</h2>
+<dl aria-label="Application summary"></dl>
+<footer><button type="submit" data-automation-id="bottom-navigation-next-button">Submit</button></footer>
+</section>
+</form>
+</main>
+<script>
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.matches('[aria-haspopup="listbox"]')) {
+    const listbox = document.getElementById(button.getAttribute('aria-controls'));
+    listbox.hidden = !listbox.hidden;
+    button.setAttribute('aria-expanded', String(!listbox.hidden));
+  }
+  if (button.matches('[role="option"]')) {
+    const listbox = button.closest('[role="listbox"]');
+    const trigger = document.getElementById(listbox.id.replace(/^options-/, ''));
+    for (const option of listbox.querySelectorAll('[role="option"]')) {
+      option.setAttribute('aria-selected', String(option === button));
+    }
+    trigger.textContent = button.textContent;
+    trigger.setAttribute('aria-expanded', 'false');
+    listbox.hidden = true;
+  }
+  if (button.type === 'button' && button.dataset.automationId === 'bottom-navigation-next-button') {
+    const current = button.closest('section');
+    if (!current.nextElementSibling) return;
+    current.hidden = true;
+    current.nextElementSibling.hidden = false;
+    document.querySelector('h1').textContent = current.nextElementSibling.dataset.stepName;
+    document.querySelector('[data-automation-id=progressBarActiveStep]').textContent = current.nextElementSibling.dataset.stepName;
+    if (current.nextElementSibling.dataset.automationId === 'reviewPage') {
+      const summary = current.nextElementSibling.querySelector('dl');
+      for (const field of document.querySelectorAll('input:not([type=file])')) {
+        if (field.value && field.type !== 'checkbox') {
+          const label = document.createElement('dt');
+          const value = document.createElement('dd');
+          label.textContent = field.labels[0]?.textContent ?? '';
+          value.textContent = field.value;
+          summary.append(label, value);
+        }
+      }
+    }
+  }
+});
+</script>
+</html>

@@ -2,7 +2,7 @@
 
 **jobhunt never submits an application. You review and submit it yourself.**
 
-jobhunt finds public ATS postings, ranks them against your local profile, and plans form answers you can trace to your own facts. A browser-enabled agent can use those answers on a verified ATS form and hand the tab back before the final review action.
+jobhunt finds public ATS postings, ranks them against your local profile, and plans form answers you can trace to your own facts. The guarded filler uses those answers on a verified ATS form and opens Chromium for your review.
 
 ## Quickstart
 
@@ -13,6 +13,7 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
   ```sh
   python3 -m venv .venv
   .venv/bin/python -m pip install -e '.[dev]'
+  .venv/bin/python -m playwright install chromium
   .venv/bin/jobhunt --home .jobhunt doctor
   ```
 
@@ -72,7 +73,7 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
 
 ### Codex
 
-- [ ] **Register from the Codex CLI, then open a local browser-enabled Codex app session for this checkout.** Run `codex --version` and use the same local user and Codex configuration for the CLI and app. Trust this checkout if the client prompts you to do so. [Codex MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+- [ ] **Register from the Codex CLI, then open a local Codex app session for this checkout.** Run `codex --version` and use the same local user and Codex configuration for the CLI and app. Trust this checkout if the client prompts you to do so. [Codex MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
   ```sh
   codex mcp add jobhunt -- "$(pwd)/.venv/bin/jobhunt" --home "$(pwd)/.jobhunt" mcp
@@ -89,9 +90,29 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
 
 ### Handoff checklist
 
-- [ ] If the session has no browser, supply the visible form fields and ask for an answer plan. If the browser cannot access your PDF, upload it yourself. A successful `doctor` PDF check verifies local readability only.
+- [ ] If the session has no browser and the filler cannot start Chromium, supply the visible form fields and ask for an answer plan. If the browser cannot access your PDF, upload it yourself. A successful `doctor` PDF check verifies local readability only.
 - [ ] If the site requires authentication or a CAPTCHA, complete that step yourself. Ask the agent to resume only when the form is visible. It checks the destination again before editing. Custom employer domains and other unverified destinations stay with you.
 - [ ] Review the filled form, resolve any `ASK_USER` fields, and submit it yourself. Tell the agent after the site confirms receipt. Verify the ledger with `.venv/bin/jobhunt --home .jobhunt stats`.
+
+
+## Fill one application
+
+```sh
+.venv/bin/jobhunt --home .jobhunt fill JOB_ID
+```
+
+The filler checks the posting, opens Chromium, fills profile-backed fields, and prints a report.
+The browser uses a dedicated persistent directory under the jobhunt home. Use `--profile-dir DIR`
+for another directory under that home, `--url URL` for a verified application URL, or
+`--dry-run` to inspect and plan the current page without filling, uploading, or advancing.
+A local MCP client can call the same operation with `fill_form`.
+
+Review the outlined `ASK_USER` fields. Use the Jobhunt review tab to take control of
+Chromium when you are ready to submit manually. If Chromium opens a same-origin sign-in
+page, complete sign-in yourself. Keep your browser profile directory local.
+
+Run the offline fixture benchmark with `python scripts/form_benchmark.py` or
+`pytest -m benchmark -s` using the environment where you installed jobhunt and Chromium.
 
 ## Command line
 

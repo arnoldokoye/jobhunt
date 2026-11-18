@@ -4,6 +4,11 @@ from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 _GREENHOUSE_HOSTS = {"boards.greenhouse.io", "job-boards.greenhouse.io"}
 _LEVER_HOSTS = {"jobs.lever.co", "jobs.eu.lever.co"}
+_SMARTRECRUITERS_HOST = "jobs.smartrecruiters.com"
+_SMARTRECRUITERS_PATH = re.compile(
+    r"/oneclick-ui/company/(?P<company>[a-zA-Z0-9_.-]+)/publication/"
+    r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+)
 
 
 def canonical_url(url: str) -> str:
@@ -16,7 +21,7 @@ def canonical_url(url: str) -> str:
     query = parse_qsl(parts.query, keep_blank_values=True)
     hosted = (
         host in _GREENHOUSE_HOSTS or host in _LEVER_HOSTS
-        or host == "jobs.ashbyhq.com" or host.endswith(".myworkdayjobs.com")
+        or host in {"jobs.ashbyhq.com", _SMARTRECRUITERS_HOST} or host.endswith(".myworkdayjobs.com")
     )
 
     if host in _GREENHOUSE_HOSTS:
@@ -31,6 +36,9 @@ def canonical_url(url: str) -> str:
         path = path.removesuffix("/apply")
     if host == "jobs.ashbyhq.com":
         path = path.removesuffix("/application")
+    if host == _SMARTRECRUITERS_HOST and (form := _SMARTRECRUITERS_PATH.fullmatch(path)):
+        if query == [("dcr_ci", form["company"])]:
+            query = []
     if host.endswith(".myworkdayjobs.com"):
         path = re.sub(r"^/[a-z]{2}-[a-z]{2}(?=/)", "", path, flags=re.I)
         query = []
@@ -52,6 +60,7 @@ _POSTING_PATHS = {
     "lever": re.compile(r"/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_-]+"),
     "ashby": re.compile(r"/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_-]+"),
     "workday": re.compile(r"/[a-zA-Z0-9_-]+/job/[^/]+(?:/[^/]+)*"),
+    "smartrecruiters": _SMARTRECRUITERS_PATH,
 }
 
 
@@ -93,6 +102,7 @@ def verify_destination(job, url):
             "lever": host in _LEVER_HOSTS,
             "ashby": host == "jobs.ashbyhq.com",
             "workday": bool(_WORKDAY_HOST.fullmatch(host)),
+            "smartrecruiters": host == _SMARTRECRUITERS_HOST,
         }.get(source, False)
         if not known_host or not _POSTING_PATHS[source].fullmatch(normalized.path):
             return None

@@ -1,0 +1,73 @@
+source: https://job-boards.greenhouse.io/scaleai/jobs/4665557005
+captured: '2026-11-18'
+ats: greenhouse
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: First Name*
+  expected: Jordan
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Last Name*
+  expected: Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Preferred First Name
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Email*
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="4"]'
+  label: Country*
+  expected: United States +1
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: Phone*
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: Location (City)*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="10"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: Cover Letter
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="12"]'
+  label: LinkedIn Profile
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="13"]'
+  label: Website
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="14"]'
+  label: Are you open to working in person in our San Francisco or New York office 3 times a week?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: Are you legally authorized to work in the country where the job is located?*
+  expected: 'Yes'
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: Will you now or in the future require company sponsorship to retain or extend your work authorization in the
+    country where the job is located?*
+  expected: 'No'
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Gender
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: Are you Hispanic/Latino?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="22"]'
+  label: Veteran Status
+  expected: ASK_USER

@@ -1,0 +1,105 @@
+source: https://job-boards.greenhouse.io/anthropic/jobs/5098025008
+captured: '2026-11-18'
+ats: greenhouse
+fields:
+- page: 0
+  selector: '[data-fixture-field="0"]'
+  label: First Name*
+  expected: Jordan
+- page: 0
+  selector: '[data-fixture-field="1"]'
+  label: Last Name*
+  expected: Rivera
+- page: 0
+  selector: '[data-fixture-field="2"]'
+  label: Email*
+  expected: jordan.rivera@example.com
+- page: 0
+  selector: '[data-fixture-field="3"]'
+  label: Country (phone dialing code)
+  expected: United States +1
+- page: 0
+  selector: '[data-fixture-field="5"]'
+  label: Phone
+  expected: +1 202-555-0143
+- page: 0
+  selector: '[data-fixture-field="6"]'
+  label: Resume/CV
+  expected: resume.pdf
+- page: 0
+  selector: '[data-fixture-field="7"]'
+  label: (Optional) Personal Preferences
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="8"]'
+  label: Website
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="9"]'
+  label: Are you open to working in-person in one of our offices 25% of the time?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="11"]'
+  label: When is the earliest you would want to start working with us?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="12"]'
+  label: Do you have any deadlines or timeline considerations we should be aware of?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="13"]'
+  label: AI Policy for Application*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="15"]'
+  label: Why Anthropic?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="16"]'
+  label: Do you require visa sponsorship? *
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="18"]'
+  label: Will you now or will you in the future require employment visa sponsorship to work in the country in which the
+    job you're applying for is located? *
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="20"]'
+  label: Additional Information
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="21"]'
+  label: LinkedIn Profile
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="22"]'
+  label: Are you open to relocation for this role? *
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="24"]'
+  label: What is the address from which you plan on working? If you would need to relocate, please type "relocating".
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="25"]'
+  label: Have you ever interviewed at Anthropic before?*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="27"]'
+  label: Please read the arbitration agreement below*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="29"]'
+  label: Agreement to Arbitrate*
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="31"]'
+  label: Gender
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="32"]'
+  label: Are you Hispanic/Latino?
+  expected: ASK_USER
+- page: 0
+  selector: '[data-fixture-field="33"]'
+  label: Veteran Status
+  expected: ASK_USER

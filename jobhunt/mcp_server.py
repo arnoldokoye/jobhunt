@@ -1,4 +1,4 @@
-"""Local stdio MCP tools with no browser or account control."""
+"""Local stdio MCP tools. Only the person submits and handles accounts."""
 
 from typing import Any, Literal
 
@@ -116,6 +116,22 @@ def create_server(app: JobHunt) -> FastMCP:
     def check_destination(job_id: str, url: str) -> dict[str, Any]:
         """Check an observed browser URL against one known ATS posting. jobhunt never submits."""
         return app.check_destination(job_id, url)
+
+    @server.tool()
+    def fill_form(
+        job_id: str, url: str | None = None, profile_dir: str | None = None, dry_run: bool = False,
+    ) -> dict[str, Any]:
+        """Open guarded Chromium for a verified application. Returns a review report and never submits."""
+        report = app.fill_form(job_id, url=url, profile_dir=profile_dir, dry_run=dry_run)
+        for step in report["pages"]:
+            step["fields"] = [
+                _wrap_external(
+                    item, _FORM_TEXT | {"dom_id"} | ({"answer"} if item.get("option_id") else set()),
+                    "application form",
+                )
+                for item in step["fields"]
+            ]
+        return report
 
     @server.tool()
     def get_resume_path(job_id: str, url: str) -> dict[str, Any]:

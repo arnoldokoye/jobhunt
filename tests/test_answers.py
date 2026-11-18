@@ -311,3 +311,14 @@ def test_planner_removes_invisible_characters_and_reports_hidden_instructions(pr
     assert clean["label"] == hidden["label"] == "Full name"
     assert hidden["status"] == help_text["status"] == "ASK_USER"
     assert hidden["suspicious"] is help_text["suspicious"] is True
+
+
+def test_country_choice_requires_matching_phone_for_dialing_option(profile):
+    profile["identity"].update(country="US", phone="+1 202-555-0143")
+    field = {"label": "Country", "type": "combobox", "options": offered("United States +1", "Canada +1")}
+    answer, = plan_answers([field], profile)
+    assert answer["answer"] == "United States +1"
+    assert answer["source_field"] == "identity.country"
+    profile["identity"]["phone"] = "+44 7700 900000"
+    answer, = plan_answers([field], profile)
+    assert answer["status"] == "ASK_USER"

@@ -12,4 +12,5 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e '.[dev]'
+      - run: python -m playwright install --with-deps chromium
       - run: pytest -q
