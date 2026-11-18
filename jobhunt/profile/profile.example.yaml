@@ -1,0 +1,38 @@
+# Replace these invented facts with facts you want the tool to use.
+identity:
+  name: Jordan Rivera
+  first_name: Jordan
+  last_name: Rivera
+  email: jordan.rivera@example.com
+  phone: "555-0100"
+  location: Springfield
+  city: Springfield
+
+links: {}
+
+education: {}
+
+work_authorization: {}
+
+# Enter optional demographic answers only if you want the planner to use them.
+# Keys: gender, race, ethnicity, race_ethnicity, hispanic_latino,
+# veteran_status, disability_status.
+eeo: {}
+
+# Optional keys: non_compete, worked_here_before, relocation (true/false),
+# how_heard (text), salary (text or number).
+standing_answers: {}
+
+# Case-insensitive Python regular expressions matched against a field label.
+never_fill:
+  - "reference"
+
+resume:
+  source: resume.md
+  pdf: resume.pdf
+
+# Optional title_keywords, levels, and locations lists for ranking.
+preferences: {}
+
+# Optional model review: claude, codex, or null (off).
+llm_review: null
