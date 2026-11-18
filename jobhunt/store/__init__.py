@@ -1,10 +1,11 @@
-"""Local postings, scores and a dated application ledger."""
+"""Local postings, scores, applications and outreach events."""
 
 import json
 import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from itertools import groupby
 import re
 from urllib.parse import unquote, urlsplit
 
@@ -12,6 +13,14 @@ from jobhunt.sources import canonical_url
 
 STATUSES = ("oa", "phone_screen", "interview", "offer", "rejected", "ghosted")
 CALLBACKS = {"oa", "phone_screen", "interview", "offer"}
+CONTACT_KINDS = ("connection", "alum", "manager", "engineer", "other", "recruiter")
+OUTREACH_KINDS = (
+    "invite", "invite_note", "message", "email", "follow_up",
+    "accepted", "reply", "routed", "referred", "closed",
+)
+_OUTBOUND_OUTREACH = {"invite", "invite_note", "message", "email", "follow_up"}
+_ENDED_OUTREACH = {"routed", "referred", "closed"}
+_OUTREACH_PRIORITY = {"answer": 0, "follow_up": 1, "close": 2}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -63,15 +72,27 @@ CREATE INDEX IF NOT EXISTS outcomes_application ON outcomes(application_id, occu
 CREATE TABLE IF NOT EXISTS contacts (
     id INTEGER PRIMARY KEY,
     company TEXT NOT NULL,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'other',
+    job_id TEXT REFERENCES jobs(id)
 );
 CREATE TABLE IF NOT EXISTS outreach_events (
     id INTEGER PRIMARY KEY,
     contact_id INTEGER NOT NULL REFERENCES contacts(id),
     kind TEXT NOT NULL,
-    occurred_at TEXT NOT NULL
+    occurred_at TEXT NOT NULL,
+    text TEXT
 );
+CREATE INDEX IF NOT EXISTS outreach_events_contact ON outreach_events(contact_id);
 """
+
+_OUTREACH_COLUMNS = {
+    "contacts": {
+        "kind": "TEXT NOT NULL DEFAULT 'other'",
+        "job_id": "TEXT REFERENCES jobs(id)",
+    },
+    "outreach_events": {"text": "TEXT"},
+}
 
 
 def timestamp(value=None):
@@ -93,6 +114,46 @@ def _find_job(conn, identifier):
     if row is None:
         raise ValueError("Job ID or URL was not found in the local database")
     return row
+
+
+def _missing_outreach_columns(conn):
+    for table, definitions in _OUTREACH_COLUMNS.items():
+        columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, definition in definitions.items():
+            if name not in columns:
+                yield table, name, definition
+
+
+def _outreach_state(events, now):
+    """Derive the current thread state from dated events through the requested time."""
+    state = None
+    started = None
+    followed_up = False
+    for occurred, event in events:
+        if occurred > now:
+            break
+        kind = event["event_kind"]
+        if kind in {"message", "email", "invite_note"}:
+            state, started, followed_up = "waiting", occurred, False
+        elif kind == "follow_up":
+            if state == "waiting":
+                followed_up = True
+            else:
+                state, started, followed_up = "waiting", occurred, True
+        elif kind == "reply":
+            state, started = "answer", occurred
+        elif kind in _ENDED_OUTREACH:
+            state = None
+
+    if state == "answer":
+        return state, started, started
+    if state == "waiting":
+        days_waited = (now - started).days
+        if days_waited >= 14:
+            return "close", started, started + timedelta(days=14)
+        if not followed_up and days_waited >= 5:
+            return "follow_up", started, started + timedelta(days=5)
+    return None
 
 
 def _save_job(conn, job, *, preserve_description=False):
@@ -148,6 +209,10 @@ class Store:
     def initialize(self):
         with self.connect() as conn:
             conn.executescript(SCHEMA)
+            if list(_missing_outreach_columns(conn)):
+                conn.execute("BEGIN IMMEDIATE")
+                for table, name, definition in list(_missing_outreach_columns(conn)):
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
     def save_jobs(self, jobs):
         with self.connect() as conn:
@@ -298,3 +363,73 @@ class Store:
         for status in latest.values():
             counts[status] += 1
         return {"applications": len(latest), "callbacks": len(callbacks), "latest_status": counts}
+
+    def add_contact(self, company, name, kind="other", *, job_id=None):
+        if not isinstance(company, str) or not company.strip():
+            raise ValueError("Contact company must be nonempty text")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Contact name must be nonempty text")
+        if kind not in CONTACT_KINDS:
+            raise ValueError("Contact kind must be one of " + ", ".join(CONTACT_KINDS))
+        company, name = company.strip(), name.strip()
+        with self.connect() as conn:
+            if job_id is not None:
+                job_id = _find_job(conn, job_id)["id"]
+            cursor = conn.execute(
+                "INSERT INTO contacts (company,name,kind,job_id) VALUES (?,?,?,?)",
+                (company, name, kind, job_id),
+            )
+            return {"id": cursor.lastrowid, "company": company, "name": name, "kind": kind, "job_id": job_id}
+
+    def list_contacts(self, company=None):
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT id,company,name,kind,job_id FROM contacts
+                WHERE (? IS NULL OR company = ? COLLATE NOCASE)
+                ORDER BY company COLLATE NOCASE,name COLLATE NOCASE,id""",
+                (company, company),
+            ).fetchall()
+        priority = {kind: rank for rank, kind in enumerate(CONTACT_KINDS)}
+        return sorted((dict(row) for row in rows), key=lambda row: priority.get(row["kind"], len(priority)))
+
+    def log_outreach(self, contact_id, kind, *, confirmed=False, at=None, text=None):
+        if kind not in OUTREACH_KINDS:
+            raise ValueError("Outreach event must be one of " + ", ".join(OUTREACH_KINDS))
+        if kind in _OUTBOUND_OUTREACH and confirmed is not True:
+            raise ValueError("Ask the person to confirm they sent the outreach before logging it")
+        if text is not None and not isinstance(text, str):
+            raise ValueError("Outreach event text must be text")
+        when = timestamp(at)
+        with self.connect() as conn:
+            contact = conn.execute("SELECT id FROM contacts WHERE id = ?", (contact_id,)).fetchone()
+            if contact is None:
+                raise ValueError("Contact ID was not found in the local database")
+            cursor = conn.execute(
+                "INSERT INTO outreach_events (contact_id,kind,occurred_at,text) VALUES (?,?,?,?)",
+                (contact["id"], kind, when, text),
+            )
+            return {"id": cursor.lastrowid, "contact_id": contact["id"], "kind": kind,
+                    "occurred_at": when, "text": text}
+
+    def outreach_due(self, at=None):
+        now = datetime.fromisoformat(timestamp(at))
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT c.id,c.company,c.name,c.kind,c.job_id,e.id AS event_id,
+                          e.kind AS event_kind,e.occurred_at
+                FROM contacts c JOIN outreach_events e ON e.contact_id=c.id ORDER BY c.id"""
+            ).fetchall()
+        due = []
+        for _, group in groupby(rows, key=lambda row: row["id"]):
+            events = [(datetime.fromisoformat(timestamp(row["occurred_at"])), row) for row in group]
+            events.sort(key=lambda item: (item[0], item[1]["event_id"]))
+            state = _outreach_state(events, now)
+            if state is None:
+                continue
+            action, started, deadline = state
+            first = events[0][1]
+            contact = {key: first[key] for key in ("id", "company", "name", "kind", "job_id")}
+            due.append({
+                **contact, "action": action, "due_at": deadline.isoformat(), "days_waited": (now - started).days,
+            })
+        return sorted(due, key=lambda row: (_OUTREACH_PRIORITY[row["action"]], row["due_at"], row["id"]))

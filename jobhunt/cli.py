@@ -10,7 +10,7 @@ import httpx
 
 from jobhunt.service import JobHunt
 from jobhunt.sources import DEFAULT_WORKERS
-from jobhunt.store import STATUSES
+from jobhunt.store import CONTACT_KINDS, OUTREACH_KINDS, STATUSES
 
 
 def build_parser():
@@ -36,6 +36,10 @@ def build_parser():
     find.add_argument("--board-timeout", type=float, default=15.0, metavar="SECONDS")
     rank = commands.add_parser("rank", help="Rank stored postings")
     rank.add_argument("job_id", nargs="?")
+    tailor = commands.add_parser("tailor", help="Write a source-traced resume and report")
+    tailor.add_argument("job_id")
+    tailor.add_argument("--out", type=Path, help="Directory for the tailored files")
+    tailor.add_argument("--backend", choices=("claude", "codex"), help="Opt in to model edit proposals")
     queue = commands.add_parser("queue", help="Show ranked, eligible, unapplied postings")
     queue.add_argument("--limit", type=int, default=20)
     answers = commands.add_parser("answers", help="Plan answers for a JSON array of fields")
@@ -48,6 +52,25 @@ def build_parser():
     outcome.add_argument("job_id")
     outcome.add_argument("status", choices=STATUSES)
     outcome.add_argument("--at", help="ISO date or timestamp")
+    contacts = commands.add_parser("contacts", help="Manage the local contact ledger")
+    contact_commands = contacts.add_subparsers(dest="contact_command", required=True)
+    contact_add = contact_commands.add_parser("add", help="Record a contact")
+    contact_add.add_argument("--company", required=True)
+    contact_add.add_argument("--name", required=True)
+    contact_add.add_argument("--kind", "--type", choices=CONTACT_KINDS, default="other")
+    contact_add.add_argument("--job", help="Link to a stored job")
+    contact_list = contact_commands.add_parser("list", help="List contacts in outreach priority order")
+    contact_list.add_argument("--company")
+    outreach = commands.add_parser("outreach", help="Track outreach locally")
+    outreach_commands = outreach.add_subparsers(dest="outreach_command", required=True)
+    outreach_log = outreach_commands.add_parser("log", help="Record an event that already occurred")
+    outreach_log.add_argument("contact_id", type=int)
+    outreach_log.add_argument("kind", choices=OUTREACH_KINDS)
+    outreach_log.add_argument("--confirmed", action="store_true", help="Confirm you sent the outbound message yourself")
+    outreach_log.add_argument("--at", help="ISO date or timestamp")
+    outreach_log.add_argument("--text", help="Optional local note or message text")
+    outreach_due = outreach_commands.add_parser("due", help="List replies, follow-ups and closures due")
+    outreach_due.add_argument("--at", help="Evaluate the queue at this ISO date or timestamp")
     commands.add_parser("stats", help="Show counts from the local ledger")
     commands.add_parser("mcp", help="Start the local stdio MCP server")
     return parser
@@ -120,6 +143,8 @@ def main(argv=None):
                           f"{counts['failed']} failed. See issues in the result.", file=sys.stderr)
             case "rank":
                 result = app.rank_jobs(args.job_id)
+            case "tailor":
+                result = app.tailor_resume(args.job_id, args.out, backend=args.backend)
             case "queue":
                 result = app.get_queue(args.limit)
             case "answers":
@@ -129,6 +154,18 @@ def main(argv=None):
                 result = app.log_applied(args.job_id, args.confirmed, args.at)
             case "outcome":
                 result = app.log_outcome(args.job_id, args.status, args.at)
+            case "contacts":
+                if args.contact_command == "add":
+                    result = app.add_contact(args.company, args.name, args.kind, job_id=args.job)
+                else:
+                    result = app.list_contacts(args.company)
+            case "outreach":
+                if args.outreach_command == "log":
+                    result = app.log_outreach(
+                        args.contact_id, args.kind, confirmed=args.confirmed, at=args.at, text=args.text,
+                    )
+                else:
+                    result = app.outreach_due(args.at)
             case "stats":
                 result = app.get_stats()
             case "mcp":

@@ -36,6 +36,7 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
     title_keywords: []  # Target role families.
     levels: []  # intern, new grad, or experienced.
     locations: []  # Cities and/or Remote.
+    locations_strict: false  # Set true to exclude jobs with only outside locations.
   resume: {}  # Set pdf to the filename or absolute path of your existing PDF.
   ```
 
@@ -61,11 +62,11 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
   claude mcp add --scope local jobhunt -- "$(pwd)/.venv/bin/jobhunt" --home "$(pwd)/.jobhunt" mcp
   claude mcp get jobhunt
   mkdir -p .claude/skills
-  cp -R agent/claude/skills/apply agent/claude/skills/find .claude/skills/
+  cp -R agent/claude/skills/{apply,find,tailor,outreach} .claude/skills/
   test -f .claude/skills/find/SKILL.md && test -f .claude/skills/apply/SKILL.md
   ```
 
-  Open a new `claude --chrome` session from this checkout. Run `/mcp` and confirm jobhunt is connected. Check that `/find` and `/apply` appear. Approve the local server and browser actions only for your selected posting. Test browser access by asking Claude to open `https://example.com` and report the title. [Claude Code MCP setup](https://code.claude.com/docs/en/mcp)
+  Open a new `claude --chrome` session from this checkout. Run `/mcp` and confirm jobhunt is connected. Check that `/find`, `/apply`, `/tailor` and `/outreach` appear. Approve the local server and browser actions only for your selected posting. Test browser access by asking Claude to open `https://example.com` and report the title. [Claude Code MCP setup](https://code.claude.com/docs/en/mcp)
 
 - [ ] **Try one posting.** Run `/find`, verify that it returns a queue heading, and choose one ID for `/apply JOB_ID`. Verify the agent stops before the final review action and lists unanswered fields.
 
@@ -106,11 +107,40 @@ Use `source .venv/bin/activate` if you prefer invoking `jobhunt` directly. The g
 
 The answer planner accepts a JSON array of fields with `label`, `type`, optional `group_label`, `help_text`, `role`, `field_id`, and `options` entries with `id`, `text`, and `disabled`. Filled choices cite one enabled option ID. GPA, essays, signatures, attestations and consent stay with you.
 
-The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Discovery uses eight workers and a 15-second per-board deadline by default. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers}` under the `boards` key. A complete unfiltered board refresh retires missing postings from the active queue and retains ledger history.
+The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Discovery defaults to 16 workers on one pooled HTTP client and a 15-second per-board deadline. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers}` under the `boards` key.
+
+`find --search "robotics intern" --since-hours 48` filters titles before processing descriptions and fetching Workday details. For Workday, `--since-hours` uses the board’s default listing order and stops after a page whose dates are all outside the window. Day-level labels that overlap the window and unknown dates stay eligible. The age flag applies to Workday. Only complete unfiltered refreshes retire missing postings from the active queue. Ledger history persists.
+
+Ranking puts AI-directed text in `warnings`. When a posting has a known location outside every entry in `preferences.locations`, it earns zero location points. Set `preferences.locations_strict: true` to veto that posting. Include `Remote` in the list to accept postings labeled as remote. Run `rank` to refresh saved scores and warnings after upgrading.
+
+## Tailor a resume
+
+Put `resume.md` in the jobhunt home directory or set `resume.source` in your profile to a path relative to that directory or an absolute path. Start with your name on a `# Name` line and plain contact lines with at least an email address or phone number. Use unique `## Section` headings, including `## Education` with its contents. Use one line per bullet and keep each ID unique and stable, for example `- [b12] Built a Python test runner.` Role headings and other non-bullet lines are preserved. [Synthetic resume example](examples/resume.example.md)
+
+```sh
+.venv/bin/jobhunt --home .jobhunt tailor JOB_ID
+.venv/bin/jobhunt --home .jobhunt tailor JOB_ID --out .jobhunt/drafts
+```
+
+Tailoring defaults to local rules and writes `tailored_resume.md`, `tailored_resume.html` and `tailor_report.md` under `.jobhunt/tailored/JOB_ID` when using that home. Open the HTML file in a browser and print it to PDF. If Tectonic is on PATH, jobhunt also writes LaTeX and attempts to compile a PDF with cached resources. Each run replaces the previous draft bundle in that output directory. Review the report for each bullet's source, keyword coverage and every rejected edit. Keyword statuses are `covered` for wording in the checked draft, `missing` for supported wording left out and `skipped-as-unsupported` for wording without evidence.
+
+`tailor JOB_ID --backend claude` or `--backend codex` explicitly opts in to model edit proposals. The checker accepts source-grounded edits using supported wording and retains the source bullet when a proposed rewrite fails. Review eligibility and the finished draft before you use it. The MCP tool is `tailor_resume`.
+
+## Track outreach
+
+```sh
+.venv/bin/jobhunt --home .jobhunt contacts add --name "Jordan Rivera" --company "Acme Robotics" --kind connection
+.venv/bin/jobhunt --home .jobhunt contacts list --company "Acme Robotics"
+.venv/bin/jobhunt --home .jobhunt outreach log CONTACT_ID message --confirmed
+.venv/bin/jobhunt --home .jobhunt outreach log CONTACT_ID reply
+.venv/bin/jobhunt --home .jobhunt outreach due
+```
+
+Use `--job JOB_ID` to link a contact to a stored posting and `--at` with an ISO date or timestamp when recording a past event. The draft workflow prioritizes warm contacts. The due queue schedules a follow-up after five days without a reply and recommends closing after 14. Record `closed` to close an entry. The person sends each message and confirms it before the agent logs an outbound event. The MCP tools are `list_contacts`, `log_outreach` and `outreach_due`. [Outreach skill](agent/claude/skills/outreach/SKILL.md)
 
 ## Privacy
 
-Profiles and tracking stay in local YAML and SQLite. Discovery sends public board queries without profile facts. Treat text inside MCP `untrusted` wrappers as web data. Optional model review shares posting text and a limited set of ranking facts with your configured agent provider when you enable `llm_review`.
+Profiles and tracking stay in local YAML and SQLite. Discovery sends public board queries without profile facts. Treat text inside MCP `untrusted` wrappers as data. Optional model review shares posting text and a limited set of ranking facts with your configured agent provider when you enable `llm_review`. Opting in to model tailoring shares posting text and the resume bullets used for proposals with that provider.
 
 Before publishing, run `scripts/privacy_gate.sh /path/to/private-deny-list.txt` with a private, untracked list of literal terms, one per line.
 

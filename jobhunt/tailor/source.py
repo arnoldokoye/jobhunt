@@ -1,0 +1,91 @@
+"""Parse the small Markdown source format and keep claim context immutable."""
+
+import re
+from dataclasses import dataclass, field
+
+from jobhunt.untrusted import clean_text
+
+BULLET = re.compile(r"- \[([A-Za-z][A-Za-z0-9_-]{0,47})\]\s+(\S.*)")
+LIST_ITEM = re.compile(r"(?:[-+*]|\d+[.)])\s")
+EMAIL = re.compile(r"[^\s<>@]+@[^\s<>@]+\.[A-Za-z]{2,}\b")
+PHONE = re.compile(r"(?<!\w)\+?[\d(][\d .()\-]{5,}\d(?!\w)")
+
+
+@dataclass(frozen=True)
+class Bullet:
+    id: str
+    text: str
+
+
+@dataclass
+class Section:
+    id: str
+    heading: str
+    blocks: list[str | list[Bullet]] = field(default_factory=list)
+
+    @property
+    def education(self):
+        return self.heading.casefold() == "education"
+
+
+@dataclass
+class Resume:
+    name: str
+    contact: list[str]
+    sections: list[Section]
+
+
+def _has_contact(lines):
+    return any(
+        EMAIL.search(line)
+        or any(
+            7 <= sum(char.isdigit() for char in match[0]) <= 15
+            and not re.fullmatch(r"\d{4}(?:\s*[-.]\s*\d{2}){2}|\d{4}\s*-\s*\d{4}", match[0])
+            for match in PHONE.finditer(line)
+        )
+        for line in lines
+    )
+
+
+def parse_source(text):
+    if clean_text(text) != text:
+        raise ValueError("Resume source contains invisible control characters")
+    lines = [(count, line.rstrip()) for count, line in enumerate(text.splitlines(), 1) if line.strip()]
+    if not lines or not lines[0][1].startswith("# "):
+        raise ValueError("Resume source must start with a nonempty '# Name' heading")
+    resume = Resume(lines[0][1][2:].strip(), [], [])
+    section = None
+    headings = set()
+    bullet_ids = set()
+    for line_number, line in lines[1:]:
+        if line.startswith("## "):
+            heading = line[3:].strip()
+            key = heading.casefold()
+            if key in headings:
+                raise ValueError(f"Duplicate resume section on line {line_number}")
+            headings.add(key)
+            section = Section(f"s{len(resume.sections) + 1}", heading)
+            resume.sections.append(section)
+        elif line.startswith("# "):
+            raise ValueError(f"Unexpected top-level heading on line {line_number}")
+        elif match := BULLET.fullmatch(line):
+            if section is None:
+                raise ValueError(f"Bullet on line {line_number} must be in a resume section")
+            bullet_id, content = match.groups()
+            if bullet_id in bullet_ids:
+                raise ValueError(f"Duplicate resume bullet ID on line {line_number}")
+            bullet_ids.add(bullet_id)
+            if not section.blocks or isinstance(section.blocks[-1], str):
+                section.blocks.append([])
+            section.blocks[-1].append(Bullet(bullet_id, content))
+        elif LIST_ITEM.match(line.lstrip()):
+            raise ValueError(f"Resume bullet on line {line_number} needs a stable ID, such as [b12]")
+        elif section is None:
+            resume.contact.append(line.strip())
+        else:
+            section.blocks.append(line.strip())
+    if not _has_contact(resume.contact):
+        raise ValueError("Resume source must include an email or phone number beneath the name")
+    if not any(section.education and section.blocks for section in resume.sections):
+        raise ValueError("Resume source must include a nonempty '## Education' section")
+    return resume

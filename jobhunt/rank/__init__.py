@@ -23,6 +23,8 @@ _CLOSED = re.compile(
     r"(?:is closed|has been filled))\b",
     re.I,
 )
+_NON_REMOTE = re.compile(r"\b(?:non[- ]|not\s+(?:a\s+)?|no\s+)remote\b", re.I)
+_LOCATION_SUMMARY = re.compile(r"(?:\d+|multiple|various)\s+locations?", re.I)
 
 
 def _contains(text, term):
@@ -91,13 +93,17 @@ def rank_job(job, profile, *, review=None):
         reasons.append("No target role level observed in the title.")
 
     locations = preferences.get("locations") or []
-    location_hits = [term for term in locations if _contains(location, term)]
+    remote_location = _NON_REMOTE.sub("", location)
+    location_hits = [
+        term for term in locations
+        if _contains(remote_location if term.strip().casefold() == "remote" else location, term)
+    ]
     if location_hits:
         score += 20
         reasons.append("Matching location: " + ", ".join(location_hits))
     elif not locations:
         reasons.append("unknown: set preferences.locations in profile")
-    elif location.strip():
+    elif location.strip() and not _LOCATION_SUMMARY.fullmatch(location.strip()):
         reasons.append("location outside your list")
         if preferences.get("locations_strict"):
             vetoes.append({"code": "location_outside_list", "quote": location})

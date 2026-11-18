@@ -174,8 +174,8 @@ def test_adapter_strips_hidden_and_zero_width_posting_text():
     assert job.description == "Build test rigs.\nUseful qualifications."
 
 
-def test_refresh_default_runs_eight_boards_and_reports_progress():
-    cohort = Barrier(8)
+def test_refresh_default_runs_sixteen_boards_and_reports_progress():
+    cohort = Barrier(16)
     reports = []
 
     def handler(request):
@@ -184,11 +184,11 @@ def test_refresh_default_runs_eight_boards_and_reports_progress():
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         results = refresh_boards(
-            client, [board("greenhouse", f"synthetic-{index}") for index in range(8)],
+            client, [board("greenhouse", f"synthetic-{index}") for index in range(16)],
             progress=lambda done, total, result: reports.append((done, total, result.status)),
         )
-    assert [result.slug for result in results] == [f"synthetic-{i}" for i in range(8)]
-    assert reports == [(i, 8, "complete") for i in range(1, 9)]
+    assert [result.slug for result in results] == [f"synthetic-{i}" for i in range(16)]
+    assert reports == [(i, 16, "complete") for i in range(1, 17)]
 
 
 def test_workday_board_timeout_is_cumulative_and_keeps_partial_sightings(monkeypatch):

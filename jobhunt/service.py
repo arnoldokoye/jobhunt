@@ -1,10 +1,12 @@
 """Operations shared by the command line and the local MCP server."""
 
 import os
+import re
 import shutil
 import sqlite3
 import sys
 from dataclasses import asdict
+from hashlib import sha256
 from pathlib import Path
 
 import httpx
@@ -113,6 +115,28 @@ class JobHunt:
 
     def get_job(self, job_id):
         return self.database().get_job(job_id)
+
+    def tailor_resume(self, job_id, out=None, *, backend=None):
+        from jobhunt.tailor import tailor_resume
+
+        job = Job(**self.get_job(job_id))
+        source = self.profile().get("resume", {}).get("source") or "resume.md"
+        source_path = self.home / Path(source).expanduser()
+        folder = job.id if re.fullmatch(r"[a-zA-Z0-9_-]+", job.id) else sha256(job.id.encode()).hexdigest()
+        output_dir = Path(out).expanduser() if out is not None else self.home / "tailored" / folder
+        return tailor_resume(job, source_path, output_dir, backend=backend)
+
+    def add_contact(self, company, name, kind="other", *, job_id=None):
+        return self.database().add_contact(company, name, kind, job_id=job_id)
+
+    def list_contacts(self, company=None):
+        return self.database().list_contacts(company)
+
+    def log_outreach(self, contact_id, kind, *, confirmed=False, at=None, text=None):
+        return self.database().log_outreach(contact_id, kind, confirmed=confirmed, at=at, text=text)
+
+    def outreach_due(self, at=None):
+        return self.database().outreach_due(at)
 
     def check_destination(self, job_id, url):
         return verify_destination(self.get_job(job_id), url)

@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -44,11 +45,15 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
             }]},
         )
 
+    client_calls = []
+
     def mock_client(**kwargs):
+        client_calls.append(kwargs["limits"])
         return real_client(transport=httpx.MockTransport(public_board), **kwargs)
 
     monkeypatch.setattr("jobhunt.service.httpx.Client", mock_client)
     jobs = run("find", "--boards", str(boards), "--search", "robotics")["jobs"]
+    assert client_calls == [httpx.Limits(max_connections=16, max_keepalive_connections=16)]
     assert [job["company"] for job in jobs] == ["Acme Robotics"]
     job_id = jobs[0]["id"]
     assert run("rank")[0]["id"] == job_id
@@ -60,6 +65,43 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
     assert run("queue")["jobs"] == []
     assert run("outcome", job_id, "oa", "--at", "2026-01-02")["status"] == "oa"
     assert run("stats")["callbacks"] == 1
+
+
+def test_cli_tailor_and_outreach(tmp_path, monkeypatch, capsys):
+    def run(*args, exit_code=0):
+        assert main(["--home", str(tmp_path), *args]) == exit_code
+        captured = capsys.readouterr()
+        return json.loads(captured.out) if exit_code == 0 else captured.err
+
+    run("init", "--non-interactive")
+    job = Job(
+        "job-1", "greenhouse", "Acme Robotics", "Robotics Intern", "Remote",
+        "https://job-boards.greenhouse.io/acme/jobs/1", "Required skills\n- Python",
+    )
+    JobHunt(tmp_path).store.save_jobs([job])
+    source = Path(__file__).resolve().parents[1] / "examples/resume.example.md"
+    shutil.copyfile(source, tmp_path / "resume.md")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    result = run("tailor", job.id)
+    assert Path(result["markdown"]).parent == tmp_path / "tailored" / job.id
+    assert "Jordan Rivera" in Path(result["markdown"]).read_text()
+    assert next(row for row in result["keywords"] if row["keyword"] == "Python")["status"] == "covered"
+    assert Path(result["html"]).exists()
+    assert Path(result["report"]).exists()
+    (tmp_path / "profile.yaml").write_text("resume: {source: alternate.md}\n")
+    (tmp_path / "resume.md").rename(tmp_path / "alternate.md")
+    result = run("tailor", job.id, "--out", str(tmp_path / "custom"))
+    assert Path(result["markdown"]).parent == tmp_path / "custom"
+
+    contact = run("contacts", "add", "--name", "Jordan Rivera", "--company", "Acme Robotics",
+                  "--kind", "connection", "--job", job.id)
+    assert run("contacts", "list", "--company", "acme robotics") == [contact]
+    contact_id = str(contact["id"])
+    assert "confirm" in run("outreach", "log", contact_id, "message", exit_code=1).lower()
+    run("outreach", "log", contact_id, "message", "--confirmed", "--at", "2026-01-01")
+    assert run("outreach", "due", "--at", "2026-01-05") == []
+    assert run("outreach", "due", "--at", "2026-01-06")[0]["action"] == "follow_up"
+    assert run("outreach", "due", "--at", "2026-01-15")[0]["action"] == "close"
 
 
 def test_module_cli_and_init_preserves_profile(tmp_path):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt.profile import EXAMPLE_PROFILE, load_profile
+from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 from jobhunt.rank import build_review_prompt, rank_job
 from jobhunt.rank import review
 from jobhunt.sources import Job
@@ -301,6 +301,7 @@ def test_missing_model_keeps_deterministic_result(job, profile, monkeypatch):
 @pytest.mark.parametrize("text", [
     "To be considered, submit your application through our careers page.",
     "Contact the hiring team before you submit. We use an applicant tracking system.",
+    "You are an AI engineer who enjoys mentoring. Submit your application here.",
 ])
 def test_application_copy_does_not_trigger_warning(job, profile, text):
     result = rank_job(replace(job, description=text), profile)
@@ -335,11 +336,10 @@ def test_only_outside_locations_lose_points_and_strict_preference_vetoes(job, pr
     assert not result["vetoes"]
 
     profile["preferences"]["locations_strict"] = True
-    from jobhunt.profile import validate_profile
-
     validate_profile(profile)
     result = rank_job(outside, profile)
     assert result["score"] == 0
     assert result["vetoes"] == [{"code": "location_outside_list", "quote": outside.location}]
-    for location in ("", "Zurich, Switzerland; New York, NY", "Remote"):
+    assert rank_job(replace(job, location="Zurich, Switzerland (not remote)"), profile)["vetoes"]
+    for location in ("", "2 Locations", "Zurich, Switzerland; New York, NY", "Remote"):
         assert not rank_job(replace(job, location=location), profile)["vetoes"]

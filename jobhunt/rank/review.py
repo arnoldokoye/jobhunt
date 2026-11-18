@@ -94,12 +94,13 @@ def _command(binary, backend):
     ]
 
 
-def run_review(job, profile, backend):
+def run_agent_json(prompt, backend, *, purpose):
+    """Read JSON from the person's optional agent with tools disabled."""
     if backend not in {"claude", "codex"}:
-        return None, "Optional review is disabled."
+        return None, f"Optional {purpose} is disabled."
     binary = shutil.which(backend)
     if not binary:
-        return None, f"Optional review is unavailable because {backend} is missing from PATH."
+        return None, f"Optional {purpose} is unavailable because {backend} is missing from PATH."
     env = {
         key: value for key, value in os.environ.items()
         if key not in {
@@ -108,10 +109,10 @@ def run_review(job, profile, backend):
         }
     }
     try:
-        with tempfile.TemporaryDirectory(prefix="jobhunt-review-") as directory:
+        with tempfile.TemporaryDirectory(prefix="jobhunt-agent-") as directory:
             result = subprocess.run(
                 _command(binary, backend),
-                input=build_review_prompt(job, profile),
+                input=prompt,
                 text=True,
                 capture_output=True,
                 cwd=directory,
@@ -123,6 +124,16 @@ def run_review(job, profile, backend):
         fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", response, re.S)
         if fenced:
             response = fenced[1]
-        return validate_review(json.loads(response), job.description, profile), None
+        return json.loads(response), None
     except (OSError, subprocess.SubprocessError, ValueError):
+        return None, f"Optional {backend} {purpose} failed."
+
+
+def run_review(job, profile, backend):
+    payload, notice = run_agent_json(build_review_prompt(job, profile), backend, purpose="review")
+    if notice:
+        return None, notice + (" Kept the deterministic ranking." if notice.endswith("failed.") else "")
+    try:
+        return validate_review(payload, job.description, profile), None
+    except ValueError:
         return None, f"Optional {backend} review failed. Kept the deterministic ranking."
