@@ -9,7 +9,7 @@ from zipfile import BadZipFile
 
 from jobhunt.untrusted import clean_text
 
-from .source import BULLET, has_contact, parse_source
+from .source import BULLET, CITY_WORD, education_in_progress, has_contact, parse_source, split_entry_date
 
 
 _SECTIONS = {
@@ -27,20 +27,17 @@ _SECTIONS = {
 _LIST = re.compile(r"(?:[•●▪◦○■–—*·➢►‣∙\uf0b7-]|\+\s|\d+(?:\.(?!\d)|\)))\s*(?=\S)")
 _LINK = re.compile(r"(?:https?://|www\.|(?:linkedin|github)\.com/)", re.I)
 _NAME_WORD = re.compile(r"[^\W\d_]+(?:['’.-][^\W\d_]+)*\.?", re.UNICODE)
-_MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"
-_DATE = rf"(?:{_MONTH}\s+)?\d{{4}}"
-_DATE_END = re.compile(rf"\s+(Expected\s+{_DATE}|{_DATE}\s*[-–—]\s*(?:{_DATE}|Present))$", re.I)
-_CITY_WORD = r"[^\W\d_]+(?:['’.-][^\W\d_]+)*\.?"
-_CITY = rf"{_CITY_WORD}(?: +{_CITY_WORD})*,\s+[A-Z]{{2}}"
+_CITY = rf"{CITY_WORD}(?: +{CITY_WORD})*,\s+[A-Z]{{2}}"
 _ALIGNED_LOCATION = re.compile(rf"(?: {{2,}}|\t+)({_CITY}|Remote)$")
-_LOCATION_END = re.compile(rf"\s+({_CITY_WORD},\s+[A-Z]{{2}}|Remote)$")
+_LOCATION_END = re.compile(rf"\s+({CITY_WORD},\s+[A-Z]{{2}}|Remote)$")
 _SKILL_LABEL = re.compile(r"[^:]+:\s+\S")
 
 
 def _entry_end(line):
     """Use the column gap for locations when available."""
-    if match := _DATE_END.search(line):
-        return line[:match.start()].rstrip(), match[1], True
+    title, dates = split_entry_date(line)
+    if dates:
+        return title, dates, True
     if match := _ALIGNED_LOCATION.search(line) or _LOCATION_END.search(line):
         return line[:match.start()].rstrip(), match[1], False
     return None
@@ -233,6 +230,10 @@ def _format_resume(lines):
     output = [f"# {name}", *contacts] if name else contacts[:]
     warnings = []
     counts["sections"] = len(sections)
+    if "education" in sections and education_in_progress(
+        "\n".join(text for _, text in sections["education"][1])
+    ):
+        sections = {"education": sections["education"], **sections}
     for heading, blocks in [*sections.values(), *([unsorted] if unsorted[1] else [])]:
         output.extend(("", f"## {heading}", ""))
         if blocks and blocks is not unsorted[1] and not any(is_bullet for is_bullet, _ in blocks):

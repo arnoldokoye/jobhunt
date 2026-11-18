@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
+import re
 from stat import S_IMODE
+from types import SimpleNamespace
 
 import pytest
 from docx import Document
@@ -22,6 +24,55 @@ LINES = (NAME, CONTACT, UNSORTED, "Education", f"- {STUDIES}", "Experience", f"-
 IMPORTED = (
     f"# {NAME}\n{CONTACT}\n\n## Education\n\n- [b01] {STUDIES}\n"
     f"\n## Experience\n\n- [b02] {CLAIM}\n\n## Unsorted\n\n{UNSORTED}\n"
+)
+
+FIGMA_RESUME = (
+    NAME,
+    CONTACT,
+    "Experience",
+    ((48, "Software Engineering Intern"), (392, "May 2025 – Aug 2025")),
+    ((48, "Example Robotics"), (420, "Boston, MA")),
+    "• Cataloged mockups for internal documentation.",
+    "• Built a TypeScript service and added integration testing for its publishing workflow.",
+    "• Added React controls for comparing drafts and inspecting revisions,",
+    "  with unit testing for keyboard navigation and empty states.",
+    "• Traced slow asset previews to repeat requests and added caching for thumbnails.",
+    "• Paired with designers to test the preview states and reproduce inconsistent colors",
+    "  before incorporating the corrected defaults into the shared component library.",
+    ((48, "Student Developer"), (392, "Sep 2024 – Apr 2025")),
+    ((48, "Example Campus Lab"), (420, "New York, NY")),
+    "• Wrote JavaScript tools to browse scanned editions and link related records.",
+    "• Documented release checks and maintained a Python script for detecting broken links.",
+    "• Reviewed pull requests and fixed accessibility issues in the catalog filters.",
+    "• Instrumented the catalog search form to compare click and keyboard behavior,",
+    "  then documented which queries visit the same record through different paths.",
+    "Education",
+    ((48, "Example State University"), (405, "Expected May 2028")),
+    "B.S. in Computer Science (in progress)",
+    "• Coursework in data structures, algorithms, databases, and software design.",
+    "• Designed a classroom experiment comparing spatial indexing approaches.",
+    "Projects",
+    ((48, "Canvas Inspector | TypeScript, React"), (392, "Jan 2025 – Apr 2025")),
+    "• Implemented an inspector for selecting shapes, editing properties, and undoing changes.",
+    "• Used React and TypeScript to surface validation errors next to the edited properties.",
+    "• Added accessibility checks for keyboard focus and high contrast color palettes.",
+    "• Isolated pointer and keyboard interactions in sample documents to reproduce",
+    "  edge cases involving overlapping shapes and multiple selections.",
+    ((48, "Notebook Search | Python, SQLite"), (392, "Sep 2024 – Dec 2024")),
+    "• Built a Python indexer for filtering notes by topic, author, and last edited date.",
+    "• Compared SQLite query plans before adding indexes for common search terms.",
+    "• Built a terminal interface for previewing note excerpts and copying reference links.",
+    "• Wrote regression checks for duplicate titles, missing authors, and special characters.",
+    "Technical Skills",
+    "Languages: TypeScript, JavaScript, Python, SQL",
+    "Frameworks & Libraries: React, Node.js",
+    "Tools: Git, SQLite",
+    "Testing: unit testing, integration testing, accessibility checks",
+)
+FIGMA_POSTING = Job(
+    "figma-intern", "greenhouse", "Figma", "Software Engineer Intern", "Remote",
+    "https://example.com/jobs/figma-intern",
+    "Experience with TypeScript, React, JavaScript, accessibility, and integration testing.",
 )
 
 
@@ -250,22 +301,93 @@ def test_image_only_pdf_does_not_create_resume(tmp_path):
     assert not (tmp_path / "resume.md").exists()
 
 
-def test_imported_resume_tailors_to_local_chromium_pdf(tmp_path, monkeypatch):
-    from jobhunt.tailor import output
-
-    monkeypatch.setattr(output.shutil, "which", lambda binary: None)
-    path = tmp_path / "Jordan Rivera.txt"
-    path.write_text("\n".join(LINES), encoding="utf-8")
+def _tailor_figma_resume(tmp_path):
+    path = tmp_path / "Jordan Rivera.pdf"
+    _write_pdf(path, FIGMA_RESUME)
     app = JobHunt(tmp_path / "home")
     app.init()
-    app.store.save_jobs([Job(
-        "synthetic", "greenhouse", "Example Robotics", "Data Intern", "Remote",
-        "https://example.com/jobs/synthetic", "Experience with Python.",
-    )])
+    app.store.save_jobs([FIGMA_POSTING])
     preview = app.import_resume(path)
     app.import_resume(path, confirm_token=preview["confirm_token"])
-    result = app.tailor_resume("synthetic")
+    return app.tailor_resume(FIGMA_POSTING.id)
+
+
+def test_imported_resume_tailors_to_uploadable_letter_pdf(tmp_path, monkeypatch):
+    from jobhunt import tailor
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Tailoring must use local Chromium without a model or TeX compilation")
+
+    # Exercise TeX output without requiring a Tectonic installation or cache.
+    monkeypatch.setattr(tailor.output, "shutil", SimpleNamespace(which=lambda binary: "/unused/tectonic"))
+    monkeypatch.setattr(tailor.output, "_compile_latex", unexpected)
+    monkeypatch.setattr(tailor, "run_agent_json", unexpected)
+    result = _tailor_figma_resume(tmp_path)
     assert result["pdf"], result["warnings"]
-    assert Path(result["html"]).is_file()
-    text = "\n".join(page.extract_text() for page in PdfReader(result["pdf"]).pages)
-    assert NAME in text and STUDIES in text and CLAIM in text
+    pages = PdfReader(result["pdf"]).pages
+    assert len(pages) == 1
+    assert tuple(pages[0].mediabox) == (0, 0, 612, 792)
+    text = pages[0].extract_text(extraction_mode="layout")
+    html = Path(result["html"]).read_text()
+    tex = Path(result["tex"]).read_text()
+    markdown = Path(result["markdown"]).read_text()
+    report = Path(result["report"]).read_text()
+
+    assert NAME in text
+    headings = ["Education", "Experience", "Projects", "Technical Skills"]
+    assert re.findall(r"^## (.+)$", markdown, flags=re.M) == headings
+    source = (tmp_path / "home" / "resume.md").read_text()
+    assert sorted(re.findall(r"\[b\d+\]", markdown)) == sorted(re.findall(r"\[b\d+\]", source))
+    for artifact in (text, html, tex):
+        assert not re.search(r"\[b\d+\]", artifact)
+    assert "[b01]" in markdown and "[b01]" in report
+    assert "Frameworks & Libraries" in markdown and "&amp;" not in markdown
+    assert "Frameworks &amp; Libraries" in html
+    assert r"Frameworks \& Libraries" in tex
+    rows = [line.strip() for line in text.splitlines() if line.strip()]
+    assert [line for line in rows if line in headings] == headings
+    for left, right in (
+        ("Example State University", "Expected May 2028"),
+        ("Software Engineering Intern", "May 2025 – Aug 2025"),
+        ("Example Robotics", "Boston, MA"),
+        ("Canvas Inspector | TypeScript, React", "Jan 2025 – Apr 2025"),
+    ):
+        assert any(re.fullmatch(rf"{re.escape(left)}\s{{2,}}{re.escape(right)}", row) for row in rows)
+
+
+@pytest.mark.parametrize("bullet_count", [56, 80], ids=["fits-after-retry", "overflow"])
+def test_resume_fit_preserves_bullets_and_reports_lowest_relevance(tmp_path, monkeypatch, bullet_count):
+    from jobhunt import tailor
+
+    monkeypatch.setattr(tailor.output, "shutil", SimpleNamespace(which=lambda binary: None))
+    source = tmp_path / "resume.md"
+    claims = [
+        f"Reviewed mockup {index} and cataloged its revisions for the internal reference library."
+        if index in {2, 4, 6, 8, 10}
+        else f"Added TypeScript and React controls for revision {index} and verified accessibility."
+        for index in range(1, bullet_count + 1)
+    ]
+    source.write_text(
+        f"# {NAME}\n{CONTACT}\n\n## Education\n\n{STUDIES}\n\n## Projects\n\n"
+        + "\n".join(f"- [b{index:02d}] {text}" for index, text in enumerate(claims, 1))
+        + "\n",
+        encoding="utf-8",
+    )
+    result = tailor.tailor_resume(FIGMA_POSTING, source, tmp_path / "out")
+    assert result["pdf"], result["warnings"]
+    pages = PdfReader(result["pdf"]).pages
+    text = " ".join(" ".join(page.extract_text().split()) for page in pages)
+    assert all(claim in text for claim in claims)
+    assert '<body class="dense">' in Path(result["html"]).read_text()
+    if bullet_count == 56:
+        assert len(pages) == 1
+        assert not result["warnings"]
+        return
+    assert len(pages) > 1
+    assert any("does not fit on one page" in warning for warning in result["warnings"])
+    report = Path(result["report"]).read_text()
+    assert "does not fit on one page" in report
+    suggestions = report.split("## Lowest-relevance bullets to consider dropping\n", 1)[1]
+    assert set(re.findall(r"\[(b\d+)\]", suggestions.split("\n## ", 1)[0])) == {
+        "b02", "b04", "b06", "b08", "b10",
+    }

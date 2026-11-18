@@ -43,7 +43,7 @@ POSTING = Job(
 @pytest.fixture
 def source(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "no-executables"))
-    monkeypatch.setattr(tailor.output, "_render_pdf", lambda html, path: False)
+    monkeypatch.setattr(tailor.output, "_render_pdf", lambda html, dense_html, path: (0, False))
     path = tmp_path / "resume.md"
     path.write_text(SOURCE, encoding="utf-8")
     return path
@@ -81,9 +81,9 @@ def test_deterministic_resume_has_literal_keyword_evidence_and_local_artifacts(s
     assert "jordan.rivera@example.com · +1 202-555-0143" in markdown
     assert "## Education" in markdown
     assert "Example State University, expected 2028." in markdown
-    assert markdown.index("## Experience") < markdown.index("## Education")
+    assert markdown.index("## Education") < markdown.index("## Experience")
     assert "- [b12] Built a Python pipeline for 12 feeds in PostgreSQL (Postgres)." in markdown
-    assert "<li>[b12] Built a Python pipeline for 12 feeds" in html
+    assert "<li>Built a Python pipeline for 12 feeds" in html
     assert "default-src 'none'" in html
     assert "Kubernetes" not in markdown
     assert "WidgetDB" not in markdown
@@ -131,7 +131,8 @@ def test_checker_accepts_controlled_rephrase_reorder_and_drop(source, monkeypatc
         ],
     })
     markdown = read(result, "markdown")
-    assert markdown.index("## Skills") < markdown.index("## Education") < markdown.index("## Experience")
+    assert markdown.index("## Education") < markdown.index("## Experience") < markdown.index("## Skills")
+    assert "Section reorder rejected" in read(result, "report")
     assert markdown.index("[b13]") < markdown.index("[b12]") < markdown.index("### Library Project")
     assert "- [b12] Developed a Python pipeline" in markdown
     assert "[b14]" not in markdown
@@ -191,6 +192,21 @@ def test_existing_gpa_is_preserved_in_required_education(source):
     assert "GPA 3.7" in read(result, "markdown")
 
 
+def test_explicit_section_order_and_entry_context_survive_tailoring(source):
+    header, education, experience = SOURCE.partition("## Education")
+    education_body, _, experience_body = experience.partition("## Experience")
+    reordered = header + "## Experience" + experience_body + "\n" + education + education_body
+    reordered = reordered.replace("### Library Project", "### Library Project\n\nMay 2026 – Aug 2026\n\nRemote")
+    more_relevant = "Built a JavaScript and Python search interface in PostgreSQL."
+    reordered = reordered.replace("Built a JavaScript search interface.", more_relevant)
+    source.write_text(reordered, encoding="utf-8")
+    result = tailor.tailor_resume(POSTING, source, source.parent / "out")
+    markdown = read(result, "markdown")
+    assert markdown.index("## Experience") < markdown.index("## Skills") < markdown.index("## Education")
+    assert markdown.index("### Library Project") < markdown.index("May 2026 – Aug 2026")
+    assert markdown.index("Remote") < markdown.index("[b14]") < markdown.index("### Data Intern")
+
+
 def test_posting_payload_is_delimited_and_agent_omits_contact_and_education(source, monkeypatch):
     from dataclasses import replace
 
@@ -232,11 +248,14 @@ def test_html_is_inert_and_tex_failure_preserves_markdown_html(source, monkeypat
     binary.write_text(f"""#!{sys.executable}
 from pathlib import Path
 import sys
+from pypdf import PdfWriter
 
 assert sys.argv[1:5] == ["-X", "compile", "--only-cached", "--untrusted"]
 tex = Path(sys.argv[5]).read_text()
 assert r"\\textbackslash{{}}input\\{{other\\}}" in tex
-Path("tailored_resume.pdf").write_bytes(b"%PDF-synthetic")
+writer = PdfWriter()
+writer.add_blank_page(width=612, height=792)
+writer.write(Path("tailored_resume.pdf"))
 """, encoding="utf-8")
     binary.chmod(0o700)
     monkeypatch.setenv("PATH", str(binary.parent))

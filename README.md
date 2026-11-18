@@ -157,6 +157,8 @@ You can also write `resume.md` yourself or set a custom source with `resume.sour
 
 Tailoring defaults to local rules and writes `tailored_resume.md`, `tailored_resume.html` and `tailor_report.md` under `.jobhunt/tailored/JOB_ID` when using that home. Jobhunt uses its local Chromium to render `tailored_resume.pdf`. If Tectonic is on PATH, jobhunt also writes LaTeX and can use cached resources to compile a PDF when Chromium cannot. The HTML draft is available for review if PDF generation fails. Each run replaces the previous draft bundle in that output directory. Review the report for each bullet's source, keyword coverage and every rejected edit. Keyword statuses are `covered` for wording in the checked draft, `missing` for supported wording left out and `skipped-as-unsupported` for wording without evidence.
 
+Imports put Education first for degrees in progress. Tailoring follows the section order in the saved Markdown and can prioritize entries and bullets within Experience and Projects. Bullet IDs appear in Markdown and the report. The PDF uses a compact Letter layout and retries with tighter spacing if it runs past one page. If it still overflows, the report suggests low-relevance bullets you can remove. With Poppler installed, run `.venv/bin/python scripts/render_check.py PATH_TO_PDF` to render a PNG of the first page.
+
 `tailor JOB_ID --backend claude` or `--backend codex` explicitly opts in to model edit proposals. The checker accepts source-grounded edits using supported wording and retains the source bullet when a proposed rewrite fails. Review eligibility and the finished draft before you use it. The MCP tool is `tailor_resume`.
 
 ## Track outreach
