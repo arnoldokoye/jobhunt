@@ -13,7 +13,7 @@ import yaml
 from jobhunt.answers import plan_answers
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 from jobhunt.rank import rank_job
-from jobhunt.sources import Job, load_boards, refresh_boards
+from jobhunt.sources import DEFAULT_WORKERS, Job, load_boards, refresh_boards
 from jobhunt.sources.urls import verify_destination
 from jobhunt.store import Store
 
@@ -57,7 +57,7 @@ class JobHunt:
 
     def find_jobs(
         self, search="", boards_path=None, *, ats=None, limit_boards=None,
-        workers=8, board_timeout=15.0, progress=None,
+        workers=DEFAULT_WORKERS, board_timeout=15.0, since_hours=None, progress=None,
     ):
         store = self.database()
         boards = [board for board in load_boards(boards_path) if ats is None or board["ats"] == ats]
@@ -67,10 +67,13 @@ class JobHunt:
             boards = boards[:limit_boards]
         if not boards:
             raise ValueError("No boards match the selection")
-        with httpx.Client(timeout=12.0, trust_env=False) as client:
+        if type(workers) is not int or workers < 1:
+            raise ValueError("Workers must be a positive integer")
+        limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
+        with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
             refreshes = refresh_boards(
                 client, boards, search=search, workers=workers,
-                board_timeout=board_timeout, progress=progress,
+                board_timeout=board_timeout, since_hours=since_hours, progress=progress,
             )
         store.save_refreshes(refreshes)
         jobs = {}

@@ -32,6 +32,7 @@ _SLUG = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_. -]*")
 _WORKDAY_SLUG = re.compile(r"[A-Za-z0-9-]+/wd\d+/[A-Za-z0-9_-]+", re.I)
 _PAGE_SIZE = 20
 _PAGE_CAP = 5
+DEFAULT_WORKERS = 16
 
 
 @dataclass(frozen=True)
@@ -293,7 +294,14 @@ def _workday_locations(info: dict, summary: str) -> str:
     return _locations(value for value in descriptors if isinstance(value, str)) or summary
 
 
-def _workday_jobs(client, board, slug, search, deadline):
+def _title_matches(row, provider, words):
+    raw = row.get("text" if provider == "lever" else "title")
+    if not isinstance(raw, str) or not (title := plain_text(raw)):
+        raise BoardFetchError("posting is missing a title")
+    return all(word in title.casefold() for word in words)
+
+
+def _workday_jobs(client, board, slug, search, deadline, cutoff):
     tenant, instance, site = slug.split("/")
     public = f"https://{tenant}.{instance}.myworkdayjobs.com"
     api = f"{public}/wday/cxs/{tenant}/{site}"
@@ -301,10 +309,13 @@ def _workday_jobs(client, board, slug, search, deadline):
     listings = {}
     issues = []
     expected_total = None
+    stopped_at_cutoff = False
     for offset in range(0, _PAGE_CAP * _PAGE_SIZE, _PAGE_SIZE):
         try:
             payload = _request(client, f"{api}/jobs", deadline=deadline, search_body={
-                "appliedFacets": {}, "limit": _PAGE_SIZE, "offset": offset, "searchText": search,
+                "appliedFacets": {}, "limit": _PAGE_SIZE, "offset": offset,
+                # Use the board's default listing order for the age-based scan.
+                "searchText": search if cutoff is None else "",
             })
             rows = _rows(payload, "workday")
             total = payload.get("total")
@@ -318,27 +329,41 @@ def _workday_jobs(client, board, slug, search, deadline):
         if expected_total is not None and total != expected_total:
             issues.append("Workday total changed during pagination")
         expected_total = total
+        old_rows = 0
         for row in rows:
             try:
-                listings.setdefault(_workday_path(row.get("externalPath")), row)
+                posted_on = row.get("postedOn")
+                posted_at = _workday_date(posted_on, now) if isinstance(posted_on, str) else None
+                # Workday exposes only day labels. Keep a day's results if any part
+                # of that day falls in the window.
+                old = cutoff is not None and posted_at is not None and (
+                    datetime.fromisoformat(posted_at) + timedelta(days=1) <= cutoff
+                )
+                old_rows += old
+                listings.setdefault(_workday_path(row.get("externalPath")), (row, posted_at, old))
             except BoardFetchError:
                 issues.append("invalid Workday job path")
                 _LOG.warning("Skipped a posting with an invalid Workday job path")
+        if cutoff is not None and rows and old_rows == len(rows):
+            stopped_at_cutoff = True
+            break
         if offset + _PAGE_SIZE >= total:
             break
     else:
         issues.append("Workday listing cap reached")
-    if expected_total != len(listings):
+    if not stopped_at_cutoff and expected_total != len(listings):
         issues.append("incomplete Workday listing set")
 
     jobs = []
     timed_out = False
     words = search.casefold().split()
-    for path, row in listings.items():
-        if words and isinstance(row.get("title"), str):
-            title = plain_text(row["title"]).casefold()
-            if not all(word in title for word in words):
+    for path, (row, posted_at, old) in listings.items():
+        try:
+            if old or not _title_matches(row, "workday", words):
                 continue
+        except BoardFetchError:
+            issues.append("malformed Workday posting")
+            continue
         description = ""
         location = row.get("locationsText") or ""
         if not timed_out:
@@ -356,7 +381,7 @@ def _workday_jobs(client, board, slug, search, deadline):
         try:
             jobs.append(_make_job(
                 board, row.get("title"), f"{public}/{site}{path}", location,
-                description, _workday_date(row.get("postedOn") or "", now),
+                description, posted_at,
             ))
         except (ValueError, TypeError, AttributeError):
             issues.append("malformed Workday posting")
@@ -364,14 +389,15 @@ def _workday_jobs(client, board, slug, search, deadline):
     return jobs, issues
 
 
-def _fetch_board(client, board, provider, slug, search, deadline):
+def _fetch_board(client, board, provider, slug, search, deadline, cutoff=None):
     if provider == "workday":
-        jobs, issues = _workday_jobs(client, board, slug, search, deadline)
+        jobs, issues = _workday_jobs(client, board, slug, search, deadline, cutoff)
     else:
         payload = _request(client, _ENDPOINTS[provider].format(slug=quote(slug, safe="")), deadline=deadline)
         jobs = []
         issues = []
         rows = _rows(payload, provider)
+        words = search.casefold().split()
         if provider == "greenhouse" and (meta := payload.get("meta")) is not None:
             total = meta.get("total", len(rows)) if isinstance(meta, dict) else None
             if type(total) is not int or total != len(rows):
@@ -381,14 +407,15 @@ def _fetch_board(client, board, provider, slug, search, deadline):
                 issues.append("board timeout")
                 break
             try:
+                if words and not _title_matches(row, provider, words):
+                    continue
                 job = _normalize(board, row)
                 if job is not None:
                     jobs.append(job)
             except (ValueError, TypeError, AttributeError):
                 issues.append("malformed posting")
                 _LOG.warning("Skipped a malformed posting on %s:%s", provider, slug)
-    words = search.casefold().split()
-    return [job for job in jobs if all(word in job.title.casefold() for word in words)], issues
+    return jobs, issues
 
 
 def fetch_board(client: httpx.Client, board: Mapping[str, str], *, search: str = "") -> list[Job]:
@@ -409,13 +436,22 @@ def _failure_reason(exc, fallback="invalid board response"):
 
 def refresh_boards(
     client: httpx.Client, boards: Iterable[Mapping[str, str]] | None = None, *,
-    search: str = "", workers: int = 8, board_timeout: float = 15.0, progress=None,
+    search: str = "", workers: int = DEFAULT_WORKERS, board_timeout: float = 15.0,
+    since_hours: int | None = None, progress=None,
 ) -> list[BoardRefresh]:
     """Fetch boards concurrently and report coverage separately from sightings."""
     if type(workers) is not int or workers < 1:
         raise ValueError("Workers must be a positive integer")
     if not math.isfinite(board_timeout) or board_timeout <= 0:
         raise ValueError("Board timeout must be a positive number of seconds")
+    cutoff = None
+    if since_hours is not None:
+        if type(since_hours) is not int or since_hours < 1:
+            raise ValueError("Since hours must be a positive integer")
+        try:
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=since_hours)
+        except OverflowError as exc:
+            raise ValueError("Since hours is outside the supported range") from exc
     search = search.strip()
     targets = list(boards) if boards is not None else load_boards()
     keys = [board_key(board) for board in targets]
@@ -424,7 +460,7 @@ def refresh_boards(
         started_at = datetime.now(timezone.utc).isoformat()
         deadline = monotonic() + board_timeout
         try:
-            jobs, issues = _fetch_board(client, board, provider, slug, search, deadline)
+            jobs, issues = _fetch_board(client, board, provider, slug, search, deadline, cutoff)
         except (httpx.HTTPError, ValueError) as exc:
             reason = _failure_reason(exc)
             _LOG.warning("Public board %s:%s unavailable (%s)", provider, slug, reason)
@@ -433,7 +469,8 @@ def refresh_boards(
             issues.append("board timeout")
         if issues:
             return BoardRefresh(provider, slug, "partial", jobs, "; ".join(dict.fromkeys(issues)), started_at)
-        return BoardRefresh(provider, slug, "filtered" if search else "complete", jobs, None, started_at)
+        filtered = search or (provider == "workday" and cutoff is not None)
+        return BoardRefresh(provider, slug, "filtered" if filtered else "complete", jobs, None, started_at)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(fetch, board, *key) for board, key in zip(targets, keys)]

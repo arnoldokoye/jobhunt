@@ -64,8 +64,7 @@ def rank_job(job, profile, *, review=None):
     education = profile.get("education") or {}
     vetoes, reasons, graduation_match, eligibility_review = eligibility(title, description, education)
     suspicious = suspicious_title or suspicious_location or suspicious_description
-    if suspicious:
-        reasons.append("Ignored possible instructions embedded in the posting.")
+    warnings = ["Ignored possible instructions embedded in the posting."] if suspicious else []
     closed = _CLOSED.search(description)
     if closed:
         vetoes.append({"code": "posting_closed", "quote": closed[1]})
@@ -98,8 +97,12 @@ def rank_job(job, profile, *, review=None):
         reasons.append("Matching location: " + ", ".join(location_hits))
     elif not locations:
         reasons.append("unknown: set preferences.locations in profile")
+    elif location.strip():
+        reasons.append("location outside your list")
+        if preferences.get("locations_strict"):
+            vetoes.append({"code": "location_outside_list", "quote": location})
     else:
-        reasons.append("No target location observed in the posting.")
+        reasons.append("No location observed in the posting.")
 
     if graduation_match:
         score += 15
@@ -125,6 +128,7 @@ def rank_job(job, profile, *, review=None):
         "score": 0 if vetoes else score,
         "vetoes": vetoes,
         "reasons": reasons,
+        "warnings": warnings,
         "eligibility_review": eligibility_review,
         "suspicious": suspicious,
     }

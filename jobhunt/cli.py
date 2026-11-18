@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 
 from jobhunt.service import JobHunt
+from jobhunt.sources import DEFAULT_WORKERS
 from jobhunt.store import STATUSES
 
 
@@ -30,7 +31,8 @@ def build_parser():
     find.add_argument("--boards", type=Path, help="Use a custom public-board YAML file")
     find.add_argument("--ats", choices=("greenhouse", "lever", "ashby", "workday"))
     find.add_argument("--limit-boards", type=int)
-    find.add_argument("--workers", type=int, default=8)
+    find.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
+    find.add_argument("--since-hours", type=int, metavar="N", help="Stop scanning Workday at older listings")
     find.add_argument("--board-timeout", type=float, default=15.0, metavar="SECONDS")
     rank = commands.add_parser("rank", help="Rank stored postings")
     rank.add_argument("job_id", nargs="?")
@@ -109,7 +111,8 @@ def main(argv=None):
             case "find":
                 result = app.find_jobs(
                     args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,
-                    workers=args.workers, board_timeout=args.board_timeout, progress=_progress,
+                    workers=args.workers, board_timeout=args.board_timeout,
+                    since_hours=args.since_hours, progress=_progress,
                 )
                 counts = result["boards"]
                 if counts["partial"] or counts["failed"]:

@@ -6,6 +6,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from jobhunt.service import JobHunt
+from jobhunt.sources import DEFAULT_WORKERS
 from jobhunt.untrusted import wrap_text
 
 
@@ -55,13 +56,14 @@ def create_server(app: JobHunt) -> FastMCP:
         search: str = "",
         ats: Literal["greenhouse", "lever", "ashby", "workday"] | None = None,
         limit_boards: int | None = None,
-        workers: int = 8,
+        workers: int = DEFAULT_WORKERS,
         board_timeout: float = 15.0,
+        since_hours: int | None = None,
     ) -> dict[str, Any]:
         """Discover and cache public ATS postings. jobhunt never submits."""
         return _wrap_external(
             app.find_jobs(search, ats=ats, limit_boards=limit_boards,
-                          workers=workers, board_timeout=board_timeout),
+                          workers=workers, board_timeout=board_timeout, since_hours=since_hours),
             _POSTING_TEXT, "public ATS posting or board",
         )
 

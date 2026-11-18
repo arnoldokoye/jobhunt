@@ -249,3 +249,54 @@ def test_workday_title_filter_skips_details_for_nonmatching_results():
     assert result.status == "filtered"
     assert result.jobs == []
     assert len(requests) == 1
+
+
+def test_workday_freshness_stops_paging_and_skips_unmatched_details():
+    offsets = []
+    details = []
+
+    def posting(title, path, posted_on):
+        return {"title": title, "externalPath": f"/job/{path}", "postedOn": posted_on}
+
+    def handler(request):
+        if request.method == "GET":
+            details.append(request.url.path.rsplit("/", 1)[-1])
+            return httpx.Response(200, json=fixture("workday_detail"))
+        body = json.loads(request.content)
+        assert body["searchText"] == ""
+        offset = body["offset"]
+        offsets.append(offset)
+        if offset == 0:
+            rows = [
+                posting("Robotics Engineer", "fresh", "Posted Today"),
+                posting("Design Intern", "unmatched", "Posted Today"),
+                posting("Robotics Engineer", "unknown", "Unknown"),
+                *(posting("Robotics Engineer", f"old-{i}", "Posted 10 Days Ago") for i in range(17)),
+            ]
+        else:
+            assert offset == 20
+            rows = [posting("Robotics Engineer", f"old-{i}", "Posted 30+ Days Ago")
+                    for i in range(20, 40)]
+        return httpx.Response(200, json={"total": 60, "jobPostings": rows})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        [result] = refresh_boards(
+            client, [board("workday", "acme-robotics/wd1/Careers")],
+            search="robotics", since_hours=48,
+        )
+    assert offsets == [0, 20]
+    assert details == ["fresh", "unknown"]
+    assert result.status == "filtered"
+    assert len(result.jobs) == 2
+
+
+def test_search_filters_inline_descriptions_before_normalization():
+    def handler(request):
+        payload = fixture("greenhouse")
+        payload["jobs"].append({"title": "Design Intern", "content": {"unparseable": True}})
+        return httpx.Response(200, json=payload)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        [result] = refresh_boards(client, [board("greenhouse", "acme-robotics")], search="robotics")
+    assert result.status == "filtered"
+    assert len(result.jobs) == 1
