@@ -4,9 +4,13 @@ from pathlib import Path
 import shutil
 import sys
 
+import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.shared.memory import create_connected_server_and_client_session
 
+from jobhunt import service, sources
+from jobhunt.mcp_server import create_server
 from jobhunt.service import JobHunt
 from jobhunt.sources import Job
 
@@ -156,3 +160,59 @@ def test_stdio_server_tool_contract(tmp_path):
 
     asyncio.run(asyncio.wait_for(check_server(), timeout=15))
     assert app.get_stats()["applications"] == 1
+
+
+def test_find_jobs_returns_completed_results_when_budget_expires(tmp_path, monkeypatch):
+    app = JobHunt(tmp_path)
+    app.init()
+    boards = [
+        {"ats": "greenhouse", "company": "Acme Robotics", "slug": slug}
+        for slug in ("fast", "slow", "queued")
+    ]
+    now = 0.0
+    attempts = []
+    time_budget = 2.0
+    create_client = httpx.Client
+
+    def advance(delay):
+        nonlocal now
+        now += delay
+
+    def respond(request):
+        slug = request.url.path.split("/")[-2]
+        attempts.append(slug)
+        if slug == "fast":
+            advance(0.25)
+            return httpx.Response(200, json={"jobs": [{
+                "title": "Robotics Intern", "absolute_url": POSTING,
+            }]})
+        assert slug == "slow"
+        timeout = request.extensions["timeout"]["read"]
+        assert 0 < timeout <= time_budget - now
+        advance(timeout)
+        raise httpx.ReadTimeout("synthetic slow board", request=request)
+
+    monkeypatch.setattr(service, "load_boards", lambda path=None: boards)
+    monkeypatch.setattr(service.httpx, "Client", lambda **kwargs: create_client(
+        transport=httpx.MockTransport(respond), **kwargs,
+    ))
+    monkeypatch.setattr(sources, "monotonic", lambda: now)
+    monkeypatch.setattr(sources, "sleep", advance)
+
+    async def check_tool():
+        async with create_connected_server_and_client_session(create_server(app)) as session:
+            tools = (await session.list_tools()).tools
+            find = next(tool for tool in tools if tool.name == "find_jobs")
+            assert find.inputSchema["properties"]["time_budget"]["default"] == 300
+            response = await session.call_tool("find_jobs", {"workers": 1, "time_budget": time_budget})
+            assert not response.isError, response.content
+            result = response.structuredContent
+            assert result["time_budget_exhausted"]
+            assert result["deferred"]["greenhouse"] == 2
+            assert "time budget" in result["summary"].casefold()
+            [job] = result["jobs"]
+            assert_untrusted(job["title"], "Robotics Intern", "public ATS posting or board")
+
+    asyncio.run(asyncio.wait_for(check_tool(), timeout=5))
+    assert attempts == ["fast", "slow"]
+    assert 0.25 < now <= time_budget

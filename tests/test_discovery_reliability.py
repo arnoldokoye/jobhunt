@@ -7,7 +7,7 @@ from time import sleep
 import httpx
 import pytest
 
-from jobhunt import sources
+from jobhunt import service, sources
 from test_sources import board, fixture
 
 
@@ -171,7 +171,7 @@ def test_workday_pauses_on_two_consecutive_429s_while_other_ats_continues(monkey
     counts = Counter()
 
     def advance(delay):
-        if delay == 60:
+        if delay == 10:
             pause_started.set()
             assert greenhouse_read.wait(timeout=2)
         now[0] += delay
@@ -196,9 +196,125 @@ def test_workday_pauses_on_two_consecutive_429s_while_other_ats_continues(monkey
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         results = sources.refresh_boards(client, targets, workers=2)
     assert attempts == [
-        ("first", 0), ("second", 0), ("boards-api", 0), ("third", 60), ("first", 60), ("second", 60),
+        ("first", 0), ("second", 0), ("boards-api", 0), ("third", 10), ("first", 10), ("second", 10),
     ]
     assert all(result.status == "complete" for result in results)
+
+
+def test_workday_backs_off_then_stops_after_three_cycles(clock):
+    attempts = []
+
+    def handler(request):
+        attempts.append((request.url.host, clock()))
+        return httpx.Response(429)
+
+    targets = [board("workday", f"tenant{i}/wd1/Careers") for i in range(10)]
+    budget = sources.DiscoveryBudget(300)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        results = sources.refresh_boards(client, targets, workers=1, budget=budget)
+    assert [time for _, time in attempts] == [0, 0, 10, 10, 30, 30]
+    assert len(results) == 6
+    assert all(result.reason == "HTTP 429" for result in results)
+    assert budget.workday_rate_limited
+    assert set(budget.deferred.values()) == {sources.WORKDAY_RATE_LIMITED}
+    assert list(budget.deferred) == [sources.board_key(target) for target in targets[6:]]
+
+
+def test_workday_time_budget_carries_unfinished_slice_to_front(clock, monkeypatch, tmp_path):
+    targets = [board("workday", f"tenant{i}/wd1/Careers") for i in range(248)]
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.host.split(".")[0])
+        assert request.extensions["timeout"]["read"] <= 3
+        sources.sleep(3)
+        return httpx.Response(200, json={"total": 0, "jobPostings": []})
+
+    client = httpx.Client
+    monkeypatch.setattr(service.httpx, "Client", lambda **kwargs: client(
+        transport=httpx.MockTransport(handler), **kwargs,
+    ))
+    monkeypatch.setattr(service, "load_boards", lambda path: targets)
+    app = service.JobHunt(tmp_path)
+    app.init()
+    first = app.find_jobs(ats="workday", workers=1)
+
+    assert clock() == 180
+    assert calls == [f"tenant{i}" for i in range(60)]
+    assert first["boards"]["complete"] == 59
+    assert first["deferred"]["workday"] == 3
+    assert "Workday time budget reached" in first["summary"]
+    assert app.store.pending_workday() == [f"tenant{i}/wd1/Careers" for i in (59, 60, 61)]
+    assert "tenant60/wd1/Careers" not in app.store.workday_history()
+
+    targets.reverse()
+    calls.clear()
+    second = service.JobHunt(tmp_path).find_jobs(ats="workday", workers=1, limit_boards=4)
+
+    assert calls == ["tenant59", "tenant60", "tenant61", "tenant247"]
+    assert second["deferred"]["workday"] == 0
+    assert app.store.pending_workday() == []
+
+
+def test_run_deadline_returns_even_when_a_transport_does_not_finish():
+    entered = Event()
+    release = Event()
+    finished = Event()
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        entered.set()
+        try:
+            release.wait(timeout=3)
+            return httpx.Response(200, json={"jobs": []})
+        finally:
+            finished.set()
+
+    targets = [board("greenhouse", slug) for slug in ("slow", "next")]
+    budget = sources.DiscoveryBudget(0.5)
+    try:
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            assert sources.refresh_boards(client, targets, workers=1, budget=budget) == []
+        assert entered.is_set()
+        assert not finished.is_set()
+        assert budget.elapsed() < budget.seconds
+        assert set(budget.deferred.values()) == {sources.RUN_BUDGET_REACHED}
+    finally:
+        release.set()
+    assert finished.wait(1)
+    assert len(calls) == 1
+
+
+def test_find_deadline_includes_local_catalog_loading(tmp_path, monkeypatch):
+    entered = Event()
+    release = Event()
+    exited = Event()
+    http_started = Event()
+
+    def load(path):
+        entered.set()
+        try:
+            release.wait(timeout=2)
+            return [board("greenhouse")]
+        finally:
+            exited.set()
+
+    monkeypatch.setattr(service, "load_boards", load)
+    monkeypatch.setattr(service.httpx, "Client", lambda **kwargs: http_started.set())
+    app = service.JobHunt(tmp_path)
+    app.init()
+    try:
+        result = app.find_jobs(time_budget=0.25)
+        assert entered.is_set()
+        assert not exited.is_set()
+        assert result["time_budget_exhausted"]
+        assert "before a complete report was ready" in result["summary"]
+        assert result["elapsed_seconds"] < 0.5
+    finally:
+        release.set()
+    assert exited.wait(1)
+    assert not http_started.wait(0.1)
 
 
 def test_workday_retains_first_pages_when_end_of_run_retry_fails(clock):

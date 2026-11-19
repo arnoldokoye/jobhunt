@@ -10,8 +10,8 @@ from pydantic import BaseModel, Field
 
 from jobhunt.browser_setup import INSTALL_COMMAND
 from jobhunt.profile.setup import ProfileSetup
-from jobhunt.service import DEFAULT_REFRESH_HOURS, JobHunt
-from jobhunt.sources import DEFAULT_WORKERS
+from jobhunt.service import DEFAULT_REFRESH_HOURS, JobHunt, discovery_timeout_result
+from jobhunt.sources import DEFAULT_TIME_BUDGET, DEFAULT_WORKERS, DiscoveryBudget
 from jobhunt.store import DEFAULT_QUEUE_LIMIT
 from jobhunt.untrusted import wrap_text
 
@@ -114,7 +114,7 @@ def create_server(app: JobHunt) -> FastMCP:
         return {"ok": True, "message": message}
 
     @server.tool()
-    def find_jobs(
+    async def find_jobs(
         search: str = "",
         ats: Literal["greenhouse", "lever", "ashby", "workday"] | None = None,
         limit_boards: int | None = None,
@@ -123,17 +123,27 @@ def create_server(app: JobHunt) -> FastMCP:
         since_hours: int | None = None,
         refresh_hours: float = DEFAULT_REFRESH_HOURS,
         full: bool = False,
+        time_budget: float = DEFAULT_TIME_BUDGET,
     ) -> dict[str, Any]:
         """Discover public ATS postings with Workday rotation.
 
-        A full Workday pass may be rate-limited. jobhunt never submits.
+        The wall-clock budget is in seconds and defaults to 300. Report the summary
+        and any deferred boards. A full Workday pass may be rate-limited. jobhunt never submits.
         """
-        return _wrap_external(
-            app.find_jobs(search, ats=ats, limit_boards=limit_boards,
-                          workers=workers, board_timeout=board_timeout, since_hours=since_hours,
-                          refresh_hours=refresh_hours, full=full),
-            _POSTING_TEXT, "public ATS posting or board",
-        )
+        budget = DiscoveryBudget(time_budget)
+
+        def run():
+            result = app.find_jobs(
+                search, ats=ats, limit_boards=limit_boards, workers=workers,
+                board_timeout=board_timeout, since_hours=since_hours, refresh_hours=refresh_hours,
+                full=full, time_budget=time_budget, started_at=budget.started_at,
+            )
+            return _wrap_external(result, _POSTING_TEXT, "public ATS posting or board")
+
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(run), timeout=budget.time_left())
+        except TimeoutError:
+            return discovery_timeout_result(budget.elapsed())
 
     @server.tool()
     def rank_jobs(job_id: str | None = None) -> list[dict[str, Any]]:

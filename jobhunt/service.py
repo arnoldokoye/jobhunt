@@ -12,6 +12,8 @@ from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
+from queue import Empty, Queue
+from threading import Thread
 
 import httpx
 import yaml
@@ -20,7 +22,8 @@ from jobhunt.answers import plan_answers
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 from jobhunt.rank import rank_job
 from jobhunt.sources import (
-    DEFAULT_WORKERS, MAX_WORKERS, BoardFetchError, Job, board_key, load_boards,
+    DEFAULT_TIME_BUDGET, DEFAULT_WORKERS, MAX_WORKERS, RUN_BUDGET_REACHED, WORKDAY_BUDGET_REACHED,
+    WORKDAY_RATE_LIMITED, BoardFetchError, DiscoveryBudget, Job, board_key, load_boards,
     load_workday_detail, refresh_boards,
 )
 from jobhunt.sources.urls import verify_destination
@@ -30,6 +33,20 @@ from jobhunt.store import DEFAULT_QUEUE_LIMIT, Store
 DEFAULT_REFRESH_HOURS = 0
 _ATS = ("greenhouse", "lever", "ashby", "workday")
 _BOARD_OUTCOMES = ("complete", "filtered", "partial", "failed", "gone", "skipped_gone", "skipped_recent")
+
+
+def _discovery_counts():
+    return {provider: dict.fromkeys(("ok", "partial", "failed"), 0) for provider in _ATS}
+
+
+def discovery_timeout_result(elapsed):
+    return {
+        "jobs": [], "boards": dict.fromkeys(_BOARD_OUTCOMES, 0), "issues": [],
+        "per_ats": _discovery_counts(), "workday_rotation_slice_size": 0,
+        "workday_coverage": {"successful": 0, "total": 0}, "deferred": dict.fromkeys(_ATS, 0),
+        "time_budget_exhausted": True, "elapsed_seconds": elapsed,
+        "summary": f"{RUN_BUDGET_REACHED} before a complete report was ready.",
+    }
 
 
 def _workday_slugs(boards):
@@ -99,10 +116,10 @@ class JobHunt:
             pass
         self.store.initialize()
 
-    def database(self):
+    def database(self, *, budget=None):
         if not self.store.path.is_file():
             raise ValueError("Run jobhunt init first")
-        self.store.initialize()
+        self.store.initialize(budget=budget)
         return self.store
 
     def profile(self):
@@ -113,10 +130,42 @@ class JobHunt:
     def find_jobs(
         self, search="", boards_path=None, *, ats=None, limit_boards=None,
         workers=DEFAULT_WORKERS, board_timeout=None, since_hours=None, progress=None,
-        refresh_hours=DEFAULT_REFRESH_HOURS, full=False,
+        refresh_hours=DEFAULT_REFRESH_HOURS, full=False, time_budget=DEFAULT_TIME_BUDGET,
+        started_at=None,
     ):
-        store = self.database()
+        budget = DiscoveryBudget(time_budget) if started_at is None else DiscoveryBudget(time_budget, started_at)
+        response = Queue(maxsize=1)
+
+        def run():
+            try:
+                response.put(self._find_jobs(
+                    budget, search, boards_path, ats=ats, limit_boards=limit_boards,
+                    workers=workers, board_timeout=board_timeout, since_hours=since_hours,
+                    progress=progress, refresh_hours=refresh_hours, full=full,
+                ))
+            except Exception as exc:
+                response.put(exc)
+
+        # Bound local setup and finalization as well as the network workers.
+        if budget.time_left():
+            Thread(target=run, daemon=True).start()
+            try:
+                result = response.get(timeout=budget.time_left())
+            except Empty:
+                pass
+            else:
+                if not isinstance(result, Exception):
+                    return result
+                if not isinstance(result, TimeoutError) or budget.time_left():
+                    raise result
+        return discovery_timeout_result(budget.elapsed())
+
+    def _find_jobs(self, budget, search, boards_path, *, ats, limit_boards, workers,
+                   board_timeout, since_hours, progress, refresh_hours, full):
+        run_started_at = datetime.now(timezone.utc).isoformat()
+        store = self.database(budget=budget)
         catalog = load_boards(boards_path)
+        budget.check_total()
         boards = [board for board in catalog if ats is None or board["ats"] == ats]
         if not boards:
             raise ValueError("No boards match the selection")
@@ -140,7 +189,7 @@ class JobHunt:
                 raise ValueError("Since hours is outside the supported range") from exc
         workers = min(workers, MAX_WORKERS)
         outcomes = dict.fromkeys(_BOARD_OUTCOMES, 0)
-        per_ats = {provider: dict.fromkeys(("ok", "partial", "failed"), 0) for provider in _ATS}
+        per_ats = _discovery_counts()
         gone = {(row["ats"], row["slug"]) for row in store.gone_boards()}
         preferences = {}
         if any(board["ats"] == "workday" for board in boards) and self.profile_path.is_file():
@@ -165,14 +214,26 @@ class JobHunt:
             else:
                 active_boards.append(board)
         rotation_size = 0
-        if workday_boards and not full:
-            history = store.workday_history()
-            rotation_size = math.ceil(len(workday_boards) / 4)
-            # Break success ties by oldest attempt so persistently failing boards
-            # take turns with other boards that have yet to succeed.
-            ordered = sorted(workday_boards, key=lambda slug: history.get(slug, ("", "")))
-            selected = set(ordered[:rotation_size]) | favorites
-            active_boards.extend(workday_boards[slug] for slug in ordered if slug in selected)
+        if workday_boards:
+            pending = {slug: index for index, slug in enumerate(store.pending_workday())}
+            if full:
+                if pending:
+                    ordered_workday = iter(sorted(
+                        (board for board in active_boards if board["ats"] == "workday"),
+                        key=lambda board: pending.get(board_key(board)[1], len(pending)),
+                    ))
+                    active_boards = [next(ordered_workday) if board["ats"] == "workday" else board
+                                     for board in active_boards]
+            else:
+                history = store.workday_history()
+                # Break success ties by oldest attempt so persistently failing boards
+                # take turns after boards deferred by an earlier run.
+                ordered = sorted(workday_boards, key=lambda slug: (
+                    pending.get(slug, len(pending)), history.get(slug, ("", "")),
+                ))
+                rotation_size = math.ceil(len(workday_boards) / 4)
+                selected = set(ordered[:rotation_size]) | favorites
+                active_boards.extend(workday_boards[slug] for slug in ordered if slug in selected)
         if limit_boards is not None:
             if limit_boards < 1:
                 raise ValueError("Board limit must be positive")
@@ -208,7 +269,7 @@ class JobHunt:
             with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
                 refreshes = refresh_boards(
                     client, scan_boards, search=search, workers=workers, new_grad=new_grad,
-                    board_timeout=board_timeout, since_hours=since_hours, progress=progress,
+                    board_timeout=board_timeout, since_hours=since_hours, progress=progress, budget=budget,
                 )
         issues = []
         for refresh in refreshes:
@@ -222,11 +283,35 @@ class JobHunt:
                 })
             for job in refresh.jobs:
                 add_job(job)
-        store.save_refreshes(refreshes, workday_scopes=workday_scopes, per_ats=per_ats)
+        deferred = dict.fromkeys(_ATS, 0)
+        for provider, _ in budget.deferred:
+            deferred[provider] += 1
+        rotation = (run_started_at, workday_scopes, {
+            slug for provider, slug in budget.deferred if provider == "workday"
+        }) if workday_scopes else None
+        store.save_refreshes(refreshes, workday_scopes=workday_scopes, per_ats=per_ats, rotation=rotation, budget=budget)
+        coverage = _workday_coverage(_workday_slugs(catalog), store.workday_history())
+        elapsed = budget.elapsed()
+        reasons = set(budget.deferred.values())
+        exhausted = RUN_BUDGET_REACHED in reasons
+        summary = [f"Discovery recorded results for {len(refreshes):,} boards and found {len(jobs):,} jobs "
+                   f"in {elapsed:.2f} seconds."]
+        if exhausted:
+            summary.append(f"{RUN_BUDGET_REACHED}.")
+        if WORKDAY_BUDGET_REACHED in reasons:
+            summary.append(f"{WORKDAY_BUDGET_REACHED}.")
+        if budget.workday_rate_limited:
+            summary.append(f"{WORKDAY_RATE_LIMITED}.")
+        if deferred["workday"]:
+            summary.append(f"{deferred['workday']:,} unfinished Workday boards have priority in the next rotation.")
+        other_deferred = sum(deferred.values()) - deferred["workday"]
+        if other_deferred:
+            summary.append(f"{other_deferred:,} other boards were deferred.")
         return {
             "jobs": list(jobs.values()), "boards": outcomes, "issues": issues, "per_ats": per_ats,
             "workday_rotation_slice_size": rotation_size,
-            "workday_coverage": _workday_coverage(_workday_slugs(catalog), store.workday_history()),
+            "workday_coverage": coverage, "deferred": deferred,
+            "time_budget_exhausted": exhausted, "elapsed_seconds": elapsed, "summary": " ".join(summary),
         }
 
     def gone_boards(self):

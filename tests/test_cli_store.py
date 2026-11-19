@@ -259,6 +259,7 @@ def test_cli_find_filters_limits_and_reports_failures(tmp_path, monkeypatch, cap
 
     def request(req):
         assert req.method == "GET"
+        assert 0 < req.extensions["timeout"]["read"] <= 5
         slug = req.url.path.split("/")[-2]
         calls.append(slug)
         if slug == "first":
@@ -269,12 +270,14 @@ def test_cli_find_filters_limits_and_reports_failures(tmp_path, monkeypatch, cap
         transport=httpx.MockTransport(request), **kwargs
     ))
     assert main(["--home", str(tmp_path), "find", "--boards", str(boards), "--ats", "greenhouse",
-                 "--limit-boards", "2", "--workers", "2", "--board-timeout", "1"]) == 0
+                 "--limit-boards", "2", "--workers", "2", "--board-timeout", "6",
+                 "--time-budget", "5"]) == 0
     output = capsys.readouterr()
     assert sorted(calls) == ["first", "second"]
     assert "Boards refreshed: 2/2" in output.err
     assert "1 failed" in output.err
     result = json.loads(output.out)
+    assert result["summary"] in output.err
     assert result["boards"] == {
         "complete": 1, "filtered": 0, "partial": 0, "failed": 1, "gone": 0,
         "skipped_gone": 0, "skipped_recent": 0,

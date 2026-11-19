@@ -57,6 +57,12 @@ CREATE TABLE IF NOT EXISTS discovery_summary (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     per_ats TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS workday_rotation (
+    slug TEXT PRIMARY KEY,
+    run_started_at TEXT NOT NULL,
+    deferred_at TEXT,
+    position INTEGER
+);
 CREATE TABLE IF NOT EXISTS board_jobs (
     ats TEXT NOT NULL,
     slug TEXT NOT NULL,
@@ -230,14 +236,20 @@ class Store:
         self.path = path
 
     @contextmanager
-    def connect(self):
-        with closing(sqlite3.connect(self.path)) as conn, conn:
+    def connect(self, *, budget=None):
+        timeout = 5.0
+        if budget is not None:
+            budget.check_total()
+            timeout = min(timeout, budget.time_left())
+        with closing(sqlite3.connect(self.path, timeout=timeout)) as conn, conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
             yield conn
+            if budget is not None:
+                budget.check_total()
 
-    def initialize(self):
-        with self.connect() as conn:
+    def initialize(self, *, budget=None):
+        with self.connect(budget=budget) as conn:
             conn.executescript(SCHEMA)
             if _board_refresh_needs_upgrade(conn) or list(_missing_outreach_columns(conn)):
                 conn.execute("BEGIN IMMEDIATE")
@@ -258,17 +270,33 @@ class Store:
             for job in jobs:
                 _save_job(conn, job)
 
-    def save_refreshes(self, refreshes, *, workday_scopes=None, per_ats=None):
+    def save_refreshes(self, refreshes, *, workday_scopes=None, per_ats=None,
+                       rotation=None, budget=None):
         """Record board results and deactivate only jobs missing from a complete read."""
-        if not refreshes and per_ats is None:
+        if not refreshes and per_ats is None and rotation is None:
             return
-        with self.connect() as conn:
+        with self.connect(budget=budget) as conn:
             conn.execute("BEGIN IMMEDIATE")
             if per_ats is not None:
                 conn.execute(
                     """INSERT INTO discovery_summary (id, per_ats) VALUES (1, ?)
                     ON CONFLICT(id) DO UPDATE SET per_ats=excluded.per_ats""",
                     (json.dumps(per_ats),),
+                )
+            if rotation is not None:
+                started_at, planned, deferred = rotation
+                conn.executemany(
+                    """INSERT INTO workday_rotation (slug,run_started_at,deferred_at,position)
+                    VALUES (?,?,?,?) ON CONFLICT(slug) DO UPDATE SET
+                    run_started_at=excluded.run_started_at,
+                    deferred_at=CASE WHEN excluded.position IS NOT NULL
+                        THEN COALESCE(workday_rotation.deferred_at,excluded.deferred_at) END,
+                    position=CASE WHEN excluded.position IS NOT NULL
+                        THEN COALESCE(workday_rotation.position,excluded.position) END
+                    WHERE excluded.run_started_at > workday_rotation.run_started_at""",
+                    ((slug, started_at, started_at if slug in deferred else None,
+                      position if slug in deferred else None)
+                     for position, slug in enumerate(planned)),
                 )
             if not refreshes:
                 return
@@ -358,6 +386,12 @@ class Store:
                 )
                 for row in rows
             }
+
+    def pending_workday(self):
+        with self.connect() as conn:
+            return [row["slug"] for row in conn.execute(
+                "SELECT slug FROM workday_rotation WHERE position IS NOT NULL ORDER BY deferred_at, position, slug",
+            )]
 
     def last_discovery_summary(self):
         with self.connect() as conn:

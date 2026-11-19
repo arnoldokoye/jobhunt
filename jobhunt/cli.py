@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 
 from jobhunt.service import DEFAULT_REFRESH_HOURS, JobHunt
-from jobhunt.sources import DEFAULT_WORKERS
+from jobhunt.sources import DEFAULT_TIME_BUDGET, DEFAULT_WORKERS
 from jobhunt.store import CONTACT_KINDS, DEFAULT_QUEUE_LIMIT, OUTREACH_KINDS, STATUSES
 
 
@@ -39,6 +39,8 @@ def build_parser():
                       help="Opt in to reusing matching Workday results for N hours")
     find.add_argument("--full", action="store_true", help="Scan all eligible Workday boards (may be rate-limited)")
     find.add_argument("--board-timeout", type=float, metavar="SECONDS", help="Override the board time budget")
+    find.add_argument("--time-budget", type=float, default=DEFAULT_TIME_BUDGET, metavar="SECONDS",
+                      help=f"Wall-clock budget for the run (default {DEFAULT_TIME_BUDGET:g} seconds)")
     boards = commands.add_parser("boards", help="Inspect locally recorded board statuses")
     board_view = boards.add_mutually_exclusive_group(required=True)
     board_view.add_argument("--gone", action="store_true", help="List boards that returned HTTP 404")
@@ -170,7 +172,9 @@ def main(argv=None):
                     args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,
                     workers=args.workers, board_timeout=args.board_timeout,
                     since_hours=args.since_hours, progress=_progress, refresh_hours=args.refresh_hours, full=args.full,
+                    time_budget=args.time_budget,
                 )
+                print(result["summary"], file=sys.stderr)
                 _print_coverage(result)
                 counts = result["boards"]
                 if counts["gone"]:
