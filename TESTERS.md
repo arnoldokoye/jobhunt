@@ -17,6 +17,7 @@ In a new chat, ask: **“Call jobhunt doctor and show me the result”**. It sho
 3. **Find, rank, and open one job.** Try “Find and rank jobs for my profile. Show me the top five and why they fit.” Pick one posting and ask jobhunt to open it. Widen your search if nothing fits.
 4. **Import and tailor your résumé.** Ask “Import my resume from <path>” using the path to your PDF, Word (.docx), or text file. Review the preview, including any text under **Unsorted**, then confirm the import. Next ask “Tailor my resume for this posting”. Open and review the PDF before selecting it for upload. If PDF generation is unavailable, review the HTML draft. Text shown in chat can be processed by your chat provider.
 5. **Fill one application and stop.** Pick an employer you trust and ask “Use jobhunt to fill this one real application and stop for my review.” The employer's form may receive the selected résumé when the browser attaches it. In the Chromium window, check each answer and leave missing or uncertain fields for your review. If a site requires a login or verification challenge, handle it yourself. **Stop before Submit. Only submit manually if you actually want to apply.**
+6. **Optional — Import connections.** Export your own `Connections.csv` from LinkedIn and ask “Use jobhunt to import LinkedIn connections from <local path>.” Give only the path. Check the import and queue-match counts, and keep the CSV on your computer. [Export instructions](README.md#track-outreach)
 
 ## Send feedback
 

@@ -9,6 +9,10 @@ from itertools import groupby
 import re
 from urllib.parse import unquote, urlsplit
 
+from jobhunt.people import (
+    CONTACT_FIELDS, CONTACT_SOURCES, DEFAULT_WEEKLY_INVITE_CAP, company_key, contact_priority,
+    normalize_company, normalize_text, profile_key,
+)
 from jobhunt.sources import UNKNOWN_TITLE, Job, canonical_url
 
 STATUSES = ("oa", "phone_screen", "interview", "offer", "rejected", "ghosted")
@@ -19,9 +23,19 @@ OUTREACH_KINDS = (
     "accepted", "reply", "routed", "referred", "closed",
 )
 _OUTBOUND_OUTREACH = {"invite", "invite_note", "message", "email", "follow_up"}
+_INVITES = {"invite", "invite_note"}
 _ENDED_OUTREACH = {"routed", "referred", "closed"}
 _OUTREACH_PRIORITY = {"answer": 0, "follow_up": 1, "close": 2}
 DEFAULT_QUEUE_LIMIT = 50
+_QUEUE_ELIGIBLE = """NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id)
+    AND (NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)
+        OR EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id AND b.active=1))"""
+_RANKED_QUEUE = "AND json_array_length(s.details, '$.vetoes') = 0"
+_CONTACT_COLUMNS = {
+    field: "TEXT NOT NULL DEFAULT 'manual'" if field == "source" else "TEXT"
+    for field in CONTACT_FIELDS
+}
+_CONTACT_DETAILS = ", ".join(f"{name} {definition}" for name, definition in _CONTACT_COLUMNS.items())
 
 _BOARD_REFRESHES_SCHEMA = """CREATE TABLE IF NOT EXISTS board_refreshes (
     ats TEXT NOT NULL,
@@ -95,7 +109,8 @@ CREATE TABLE IF NOT EXISTS contacts (
     company TEXT NOT NULL,
     name TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'other',
-    job_id TEXT REFERENCES jobs(id)
+    job_id TEXT REFERENCES jobs(id),
+    {_CONTACT_DETAILS}
 );
 CREATE TABLE IF NOT EXISTS outreach_events (
     id INTEGER PRIMARY KEY,
@@ -111,6 +126,7 @@ _OUTREACH_COLUMNS = {
     "contacts": {
         "kind": "TEXT NOT NULL DEFAULT 'other'",
         "job_id": "TEXT REFERENCES jobs(id)",
+        **_CONTACT_COLUMNS,
     },
     "outreach_events": {"text": "TEXT"},
 }
@@ -128,11 +144,11 @@ def timestamp(value=None):
     return date.astimezone(timezone.utc).isoformat()
 
 
-def _find_job(conn, identifier):
+def _find_job(conn, identifier, *, required=True):
     row = conn.execute("SELECT * FROM jobs WHERE id = ?", (identifier,)).fetchone()
     if row is None and identifier.startswith("https://"):
         row = conn.execute("SELECT * FROM jobs WHERE url = ?", (canonical_url(identifier),)).fetchone()
-    if row is None:
+    if row is None and required:
         raise ValueError("Job ID or URL was not found in the local database")
     return row
 
@@ -180,6 +196,38 @@ def _outreach_state(events, now):
         if not followed_up and days_waited >= 5:
             return "follow_up", started, started + timedelta(days=5)
     return None
+
+
+def _connection_name(row):
+    name = normalize_text(row["name"])
+    return (name, normalize_company(row["company"])) if name else None
+
+
+def _matching_identity(keys, url):
+    return bool(keys and (not url or "" in keys or url in keys))
+
+
+def _index_connection(row, by_url, by_name, by_email):
+    url = profile_key(row["profile_url"])
+    if url:
+        by_url.add(url)
+    if name := _connection_name(row):
+        by_name.setdefault(name, set()).add(url)
+    if email := normalize_text(row["email"]):
+        by_email.setdefault(email, set()).add(url)
+
+
+def _invite_budget(conn, now, cap):
+    since = now - timedelta(days=7)
+    used = sum(
+        since < datetime.fromisoformat(timestamp(row["occurred_at"])) <= now
+        for row in conn.execute("SELECT occurred_at FROM outreach_events WHERE kind IN ('invite','invite_note')")
+    )
+    return {
+        "used": used, "cap": cap, "remaining": max(0, cap - used),
+        "warning": f"Weekly invite cap reached ({used} logged in the last 7 days, cap {cap})."
+        if used >= cap else None,
+    }
 
 
 def _save_job(conn, job, *, preserve_unknown_fields=False):
@@ -444,17 +492,14 @@ class Store:
     def queue_page(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False):
         if limit < 1:
             raise ValueError("Queue limit must be positive")
-        ranking_filter = "" if recent else "AND json_array_length(s.details, '$.vetoes') = 0"
+        ranking_filter = "" if recent else _RANKED_QUEUE
         order = "" if recent else "s.score DESC,"
         with self.connect() as conn:
             rows = conn.execute(
                 f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,s.details,
                     COUNT(*) OVER () AS total
                 FROM jobs j LEFT JOIN scores s ON j.id=s.job_id
-                WHERE NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id)
-                    AND (NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)
-                        OR EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id AND b.active=1))
-                    {ranking_filter}
+                WHERE {_QUEUE_ELIGIBLE} {ranking_filter}
                 ORDER BY {order}julianday(j.posted_at) DESC,j.id LIMIT ?""",
                 (limit,),
             ).fetchall()
@@ -519,35 +564,131 @@ class Store:
             counts[status] += 1
         return {"applications": len(latest), "callbacks": len(callbacks), "latest_status": counts}
 
-    def add_contact(self, company, name, kind="other", *, job_id=None):
+    def add_contact(self, company, name, kind="other", *, job_id=None, school=None, profile_url=None,
+                    mutuals=None, source="manual", role=None, note=None, source_url=None):
         if not isinstance(company, str) or not company.strip():
             raise ValueError("Contact company must be nonempty text")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Contact name must be nonempty text")
         if kind not in CONTACT_KINDS:
             raise ValueError("Contact kind must be one of " + ", ".join(CONTACT_KINDS))
-        company, name = company.strip(), name.strip()
+        if source not in CONTACT_SOURCES:
+            raise ValueError("Contact source must be one of " + ", ".join(CONTACT_SOURCES))
+        record = {
+            "company": company.strip(), "name": name.strip(), "kind": kind, "job_id": job_id,
+            "school": school, "profile_url": profile_url, "mutuals": mutuals, "source": source,
+            "role": role, "note": note, "source_url": source_url, "email": None, "connected_on": None,
+        }
+        for field in CONTACT_FIELDS:
+            value = record[field]
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"Contact {field} must be text")
         with self.connect() as conn:
             if job_id is not None:
-                job_id = _find_job(conn, job_id)["id"]
+                record["job_id"] = _find_job(conn, job_id)["id"]
             cursor = conn.execute(
-                "INSERT INTO contacts (company,name,kind,job_id) VALUES (?,?,?,?)",
-                (company, name, kind, job_id),
+                """INSERT INTO contacts (company,name,kind,job_id,school,profile_url,mutuals,source,role,note,source_url)
+                VALUES (:company,:name,:kind,:job_id,:school,:profile_url,:mutuals,:source,:role,:note,:source_url)""",
+                record,
             )
-            return {"id": cursor.lastrowid, "company": company, "name": name, "kind": kind, "job_id": job_id}
+            return {"id": cursor.lastrowid, **record}
 
     def list_contacts(self, company=None):
         with self.connect() as conn:
             rows = conn.execute(
-                """SELECT id,company,name,kind,job_id FROM contacts
-                WHERE (? IS NULL OR company = ? COLLATE NOCASE)
+                """SELECT * FROM contacts WHERE (? IS NULL OR company = ? COLLATE NOCASE)
                 ORDER BY company COLLATE NOCASE,name COLLATE NOCASE,id""",
                 (company, company),
             ).fetchall()
         priority = {kind: rank for rank, kind in enumerate(CONTACT_KINDS)}
         return sorted((dict(row) for row in rows), key=lambda row: priority.get(row["kind"], len(priority)))
 
-    def log_outreach(self, contact_id, kind, *, confirmed=False, at=None, text=None):
+    def contacts_for_job(self, target, *, school=None, aliases=None):
+        aliases = aliases or {}
+        with self.connect() as conn:
+            job = _find_job(conn, target, required=False)
+            company = job["company"] if job is not None else target
+            job_id = job["id"] if job is not None else None
+            target_key = company_key(company, aliases)
+            rows = conn.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE,id").fetchall()
+        contacts = []
+        school = normalize_text(school)
+        for row in rows:
+            if not target_key or company_key(row["company"], aliases) != target_key:
+                continue
+            contact = dict(row)
+            priority, reason = contact_priority(contact, school, job_id)
+            if normalize_company(company) != normalize_company(contact["company"]):
+                reason += " (company alias)"
+            contacts.append((priority, {**contact, "reason": reason}))
+        contacts.sort(key=lambda item: item[0])
+        return [{**contact, "rank": rank} for rank, (_, contact) in enumerate(contacts, start=1)]
+
+    def import_linkedin_connections(self, rows, *, skipped=0, aliases=None, recent=False):
+        aliases = aliases or {}
+        imported = matches = 0
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = conn.execute("SELECT * FROM contacts WHERE source='connections_export'")
+            by_url = set()
+            by_name = {}
+            by_email = {}
+            for contact in previous:
+                _index_connection(contact, by_url, by_name, by_email)
+            ranking_filter = "" if recent else _RANKED_QUEUE
+            queue_keys = {
+                company_key(row["company"], aliases) for row in conn.execute(
+                    f"""SELECT DISTINCT j.company FROM jobs j LEFT JOIN scores s ON s.job_id=j.id
+                    WHERE {_QUEUE_ELIGIBLE} {ranking_filter}"""
+                )
+            } - {""}
+            for row in rows:
+                url = profile_key(row["profile_url"])
+                name = _connection_name(row)
+                email = normalize_text(row["email"])
+                if (url and url in by_url
+                        or name and _matching_identity(by_name.get(name), url)
+                        or email and _matching_identity(by_email.get(email), url)):
+                    skipped += 1
+                    continue
+                conn.execute(
+                    """INSERT INTO contacts (company,name,kind,source,profile_url,email,role,connected_on)
+                    VALUES (:company,:name,'connection','connections_export',:profile_url,:email,:role,:connected_on)""",
+                    row,
+                )
+                _index_connection(row, by_url, by_name, by_email)
+                imported += 1
+                matches += company_key(row["company"], aliases) in queue_keys
+        return {"imported": imported, "queue_matches": matches, "skipped": skipped}
+
+    def outreach_report(self):
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT c.kind,c.source,group_concat(e.kind) AS events
+                FROM contacts c LEFT JOIN outreach_events e ON e.contact_id=c.id GROUP BY c.id"""
+            ).fetchall()
+        result = {"by_kind": {}, "by_source": {}}
+        for row in rows:
+            events = set((row["events"] or "").split(","))
+            touched = bool(events & _OUTBOUND_OUTREACH)
+            replied = "reply" in events
+            for key, value in (("by_kind", row["kind"]), ("by_source", row["source"])):
+                counts = result[key].setdefault(value, {
+                    "contacts": 0, "touched": 0, "replied": 0, "referred": 0, "touched_replies": 0,
+                })
+                counts["contacts"] += 1
+                counts["touched"] += touched
+                counts["replied"] += replied
+                counts["referred"] += "referred" in events
+                counts["touched_replies"] += touched and replied
+        for groups in result.values():
+            for counts in groups.values():
+                replies = counts.pop("touched_replies")
+                counts["reply_rate"] = replies / counts["touched"] if counts["touched"] >= 5 else None
+        return result
+
+    def log_outreach(self, contact_id, kind, *, confirmed=False, at=None, text=None,
+                     invite_cap=DEFAULT_WEEKLY_INVITE_CAP):
         if kind not in OUTREACH_KINDS:
             raise ValueError("Outreach event must be one of " + ", ".join(OUTREACH_KINDS))
         if kind in _OUTBOUND_OUTREACH and confirmed is not True:
@@ -563,12 +704,20 @@ class Store:
                 "INSERT INTO outreach_events (contact_id,kind,occurred_at,text) VALUES (?,?,?,?)",
                 (contact["id"], kind, when, text),
             )
-            return {"id": cursor.lastrowid, "contact_id": contact["id"], "kind": kind,
-                    "occurred_at": when, "text": text}
+            event = {"id": cursor.lastrowid, "contact_id": contact["id"], "kind": kind,
+                     "occurred_at": when, "text": text}
+            if kind in _INVITES:
+                event["invite_budget"] = _invite_budget(conn, datetime.fromisoformat(when), invite_cap)
+            return event
 
     def outreach_due(self, at=None):
+        return self.outreach_schedule(at)["due"]
+
+    def outreach_schedule(self, at=None, *, invite_cap=DEFAULT_WEEKLY_INVITE_CAP):
         now = datetime.fromisoformat(timestamp(at))
         with self.connect() as conn:
+            conn.execute("BEGIN")
+            invite_budget = _invite_budget(conn, now, invite_cap)
             rows = conn.execute(
                 """SELECT c.id,c.company,c.name,c.kind,c.job_id,e.id AS event_id,
                           e.kind AS event_kind,e.occurred_at
@@ -587,4 +736,5 @@ class Store:
             due.append({
                 **contact, "action": action, "due_at": deadline.isoformat(), "days_waited": (now - started).days,
             })
-        return sorted(due, key=lambda row: (_OUTREACH_PRIORITY[row["action"]], row["due_at"], row["id"]))
+        due.sort(key=lambda row: (_OUTREACH_PRIORITY[row["action"]], row["due_at"], row["id"]))
+        return {"due": due, "invite_budget": invite_budget}

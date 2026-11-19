@@ -98,14 +98,24 @@ def test_cli_tailor_and_outreach(tmp_path, monkeypatch, capsys):
     assert Path(result["markdown"]).parent == tmp_path / "custom"
 
     contact = run("contacts", "add", "--name", "Jordan Rivera", "--company", "Acme Robotics",
-                  "--kind", "connection", "--job", job.id)
+                  "--kind", "connection", "--job", job.id, "--school", "Example State University",
+                  "--profile-url", "https://example.com/jordan", "--mutuals", "Robotics club",
+                  "--source", "referral", "--source-url", "https://example.com/referral",
+                  "--title", "Engineer", "--note", "Ask about the project.")
+    assert {key: contact[key] for key in (
+        "school", "profile_url", "mutuals", "source", "source_url", "role", "note",
+    )} == {
+        "school": "Example State University", "profile_url": "https://example.com/jordan",
+        "mutuals": "Robotics club", "source": "referral", "source_url": "https://example.com/referral",
+        "role": "Engineer", "note": "Ask about the project.",
+    }
     assert run("contacts", "list", "--company", "acme robotics") == [contact]
     contact_id = str(contact["id"])
     assert "confirm" in run("outreach", "log", contact_id, "message", exit_code=1).lower()
     run("outreach", "log", contact_id, "message", "--confirmed", "--at", "2026-01-01")
-    assert run("outreach", "due", "--at", "2026-01-05") == []
-    assert run("outreach", "due", "--at", "2026-01-06")[0]["action"] == "follow_up"
-    assert run("outreach", "due", "--at", "2026-01-15")[0]["action"] == "close"
+    assert run("outreach", "due", "--at", "2026-01-05")["due"] == []
+    assert run("outreach", "due", "--at", "2026-01-06")["due"][0]["action"] == "follow_up"
+    assert run("outreach", "due", "--at", "2026-01-15")["due"][0]["action"] == "close"
 
 
 def test_module_cli_and_init_preserves_profile(tmp_path):

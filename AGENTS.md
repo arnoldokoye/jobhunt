@@ -13,6 +13,11 @@
 
 ## Outreach
 
-- Read `agent/claude/skills/outreach/SKILL.md`. Prioritize existing connections, school alumni, hiring managers named in postings, engineers, then recruiters.
+- Read `agent/claude/skills/outreach/SKILL.md`. Use `contacts_for_job` to prioritize existing connections, school alumni, hiring managers named in postings, engineers, then recruiters. Show the remaining seven-day invite budget from `outreach_due`.
 - Draft invite notes up to 300 characters using a verified shared hook, the role and one routing ask. Keep first messages to three or four sentences with one ask. Use the skill's banned-phrase list.
-- The person sends every message themselves. Log outbound events only after they confirm. Never automate LinkedIn.
+- The person sends every invite and message themselves. Log outbound events only after they confirm. Never automate LinkedIn.
+
+## Find people
+
+- For a selected role, read `agent/claude/skills/find-people/SKILL.md`. Use the agent's own web search on public results only. Keep LinkedIn research to public search snippets and never sign in or open a profile page.
+- Aim for three or four evidenced contacts per role. Search for alumni first, record the public source URL you saw for each person, and leave out facts you could not verify.

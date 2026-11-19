@@ -19,6 +19,7 @@ import httpx
 import yaml
 
 from jobhunt.answers import plan_answers
+from jobhunt.people import DEFAULT_WEEKLY_INVITE_CAP, load_company_aliases, read_linkedin_connections
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 from jobhunt.rank import rank_job
 from jobhunt.sources import (
@@ -391,17 +392,39 @@ class JobHunt:
         output_dir = Path(out).expanduser() if out is not None else self.home / "tailored" / folder
         return tailor_resume(job, source_path, output_dir, backend=backend)
 
-    def add_contact(self, company, name, kind="other", *, job_id=None):
-        return self.database().add_contact(company, name, kind, job_id=job_id)
+    def add_contact(self, company, name, kind="other", **details):
+        return self.database().add_contact(company, name, kind, **details)
 
     def list_contacts(self, company=None):
         return self.database().list_contacts(company)
 
+    def contacts_for_job(self, target):
+        profile = self.profile()
+        return self.database().contacts_for_job(
+            target, school=(profile.get("education") or {}).get("school"),
+            aliases=load_company_aliases(self.home / "company_aliases.yaml"),
+        )
+
+    def import_linkedin_connections(self, path):
+        rows, skipped = read_linkedin_connections(path)
+        return self.database().import_linkedin_connections(
+            rows, skipped=skipped, aliases=load_company_aliases(self.home / "company_aliases.yaml"),
+            recent=bool(missing_preferences(self.profile())),
+        )
+
+    def _weekly_invite_cap(self):
+        preferences = self.profile().get("preferences") or {}
+        return preferences.get("weekly_invite_cap", DEFAULT_WEEKLY_INVITE_CAP)
+
     def log_outreach(self, contact_id, kind, *, confirmed=False, at=None, text=None):
-        return self.database().log_outreach(contact_id, kind, confirmed=confirmed, at=at, text=text)
+        cap = self._weekly_invite_cap() if kind in {"invite", "invite_note"} else DEFAULT_WEEKLY_INVITE_CAP
+        return self.database().log_outreach(contact_id, kind, confirmed=confirmed, at=at, text=text, invite_cap=cap)
 
     def outreach_due(self, at=None):
-        return self.database().outreach_due(at)
+        return self.database().outreach_schedule(at, invite_cap=self._weekly_invite_cap())
+
+    def outreach_report(self):
+        return self.database().outreach_report()
 
     def fill_form(self, job_id, *, url=None, profile_dir=None, dry_run=False, _headless=False, _observe=None):
         # Resolve the selected job before starting the browser worker.

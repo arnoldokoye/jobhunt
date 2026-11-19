@@ -6,6 +6,10 @@ from jobhunt.sources import Job
 from jobhunt.store import Store
 
 
+def due_contact(contact):
+    return {key: contact[key] for key in ("id", "company", "name", "kind", "job_id")}
+
+
 @pytest.fixture
 def store(tmp_path):
     store = Store(tmp_path / "jobs.db")
@@ -33,9 +37,11 @@ def test_outreach_migrates_existing_schema_and_rows(tmp_path):
     [contact] = store.list_contacts()
     assert contact == {
         "id": 7, "company": "Demo Robotics", "name": "Jordan Rivera", "kind": "other", "job_id": None,
+        "source": "manual", "school": None, "profile_url": None, "mutuals": None, "role": None,
+        "note": None, "source_url": None, "email": None, "connected_on": None,
     }
     assert store.outreach_due("2026-11-06") == [
-        {**contact, "action": "follow_up", "due_at": "2026-11-06T00:00:00+00:00", "days_waited": 5},
+        {**due_contact(contact), "action": "follow_up", "due_at": "2026-11-06T00:00:00+00:00", "days_waited": 5},
     ]
     event = store.log_outreach(7, "reply", at="2026-11-07", text="Please reach the hiring team.")
     assert event["id"] > 21
@@ -90,12 +96,12 @@ def test_follow_up_and_close_count_from_original_message(store):
     assert message["occurred_at"] == "2026-11-01T00:00:00+00:00"
     assert store.outreach_due("2026-11-05T23:59:59Z") == []
     assert store.outreach_due("2026-11-06") == [
-        {**contact, "action": "follow_up", "due_at": "2026-11-06T00:00:00+00:00", "days_waited": 5},
+        {**due_contact(contact), "action": "follow_up", "due_at": "2026-11-06T00:00:00+00:00", "days_waited": 5},
     ]
     store.log_outreach(contact["id"], "follow_up", confirmed=True, at="2026-11-07")
     assert store.outreach_due("2026-11-14T23:59:59Z") == []
     assert store.outreach_due("2026-11-15") == [
-        {**contact, "action": "close", "due_at": "2026-11-15T00:00:00+00:00", "days_waited": 14},
+        {**due_contact(contact), "action": "close", "due_at": "2026-11-15T00:00:00+00:00", "days_waited": 14},
     ]
     store.log_outreach(contact["id"], "closed", at="2026-11-15")
     assert store.outreach_due("2026-11-16") == []

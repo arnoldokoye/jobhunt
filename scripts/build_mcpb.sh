@@ -8,9 +8,9 @@ bundle="$stage/bundle"
 artifact="$stage/jobhunt.mcpb"
 mkdir -p -- "$bundle/jobhunt/data" "$bundle/jobhunt/profile" dist
 
-# Stage the project metadata, Python package and its two public data files.
+# Stage the project metadata, Python package and its public data files.
 cp -- manifest.json pyproject.toml README.md LICENSE "$bundle/"
-cp -- jobhunt/data/boards.yaml "$bundle/jobhunt/data/"
+cp -- jobhunt/data/boards.yaml jobhunt/data/company_aliases.yaml "$bundle/jobhunt/data/"
 cp -- jobhunt/profile/profile.example.yaml "$bundle/jobhunt/profile/"
 find jobhunt -type f -name '*.py' -print0 > "$stage/sources"
 while IFS= read -r -d '' source; do

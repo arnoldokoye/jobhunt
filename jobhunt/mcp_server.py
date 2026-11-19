@@ -34,6 +34,7 @@ class FormField(BaseModel):
 
 _POSTING_TEXT = {"title", "company", "location", "url", "description", "quote", "slug"}
 _FORM_TEXT = {"label", "field_id", "option_id"}
+_CONTACT_TEXT = {"name", "company", "school", "role", "profile_url", "source_url", "note", "mutuals", "connected_on"}
 
 
 def _wrap_external(record, keys, source):
@@ -46,6 +47,11 @@ def _wrap_external(record, keys, source):
             for key, value in record.items()
         }
     return record
+
+
+def _contact_for_agent(record):
+    return _wrap_external({key: value for key, value in record.items() if key != "email"},
+                          _CONTACT_TEXT, "contact ledger")
 
 
 def create_server(app: JobHunt) -> FastMCP:
@@ -173,9 +179,32 @@ def create_server(app: JobHunt) -> FastMCP:
         )
 
     @server.tool()
+    def add_contact(
+        company: str, name: str, kind: str = "other", job_id: str | None = None,
+        school: str | None = None, profile_url: str | None = None, mutuals: str | None = None,
+        source: str = "manual", role: str | None = None, note: str | None = None,
+        source_url: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a contact locally with its observed source URL. jobhunt never submits."""
+        return _contact_for_agent(app.add_contact(
+            company, name, kind, job_id=job_id, school=school, profile_url=profile_url,
+            mutuals=mutuals, source=source, role=role, note=note, source_url=source_url,
+        ))
+
+    @server.tool()
+    def import_linkedin_connections(path: str) -> dict[str, int]:
+        """Import the person's local Connections.csv file and return counts. jobhunt never submits."""
+        return app.import_linkedin_connections(path)
+
+    @server.tool()
+    def contacts_for_job(target: str) -> list[dict[str, Any]]:
+        """Read ranked local contacts and reasons for a stored job ID or company. jobhunt never submits."""
+        return [_contact_for_agent(contact) for contact in app.contacts_for_job(target)]
+
+    @server.tool()
     def list_contacts(company: str | None = None) -> list[dict[str, Any]]:
         """Read local contacts in outreach priority order. jobhunt never submits."""
-        return _wrap_external(app.list_contacts(company), {"name", "company"}, "contact ledger")
+        return [_contact_for_agent(contact) for contact in app.list_contacts(company)]
 
     @server.tool()
     def log_outreach(
@@ -188,9 +217,14 @@ def create_server(app: JobHunt) -> FastMCP:
         )
 
     @server.tool()
-    def outreach_due(at: str | None = None) -> list[dict[str, Any]]:
-        """Read outreach actions due from the local ledger. jobhunt never submits."""
-        return _wrap_external(app.outreach_due(at), {"name", "company", "text"}, "contact ledger")
+    def outreach_due(at: str | None = None) -> dict[str, Any]:
+        """Read due outreach and the remaining weekly invite budget. jobhunt never submits."""
+        return _wrap_external(app.outreach_due(at), _CONTACT_TEXT, "contact ledger")
+
+    @server.tool()
+    def outreach_report() -> dict[str, Any]:
+        """Read local outreach counts and reply rates by kind and source. jobhunt never submits."""
+        return app.outreach_report()
 
     @server.tool()
     def get_queue(limit: int = DEFAULT_QUEUE_LIMIT) -> dict[str, Any]:

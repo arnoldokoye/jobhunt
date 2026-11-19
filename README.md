@@ -63,11 +63,11 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
   claude mcp add --scope local jobhunt -- "$(pwd)/.venv/bin/jobhunt" --home "$(pwd)/.jobhunt" mcp
   claude mcp get jobhunt
   mkdir -p .claude/skills
-  cp -R agent/claude/skills/{apply,find,tailor,outreach} .claude/skills/
+  cp -R agent/claude/skills/{apply,find,find-people,tailor,outreach} .claude/skills/
   test -f .claude/skills/find/SKILL.md && test -f .claude/skills/apply/SKILL.md
   ```
 
-  Open a new `claude --chrome` session from this checkout. Run `/mcp` and confirm jobhunt is connected. Check that `/find`, `/apply`, `/tailor` and `/outreach` appear. Approve the local server and browser actions only for your selected posting. Test browser access by asking Claude to open `https://example.com` and report the title. [Claude Code MCP setup](https://code.claude.com/docs/en/mcp)
+  Open a new `claude --chrome` session from this checkout. Run `/mcp` and confirm jobhunt is connected. Check that `/find`, `/apply`, `/tailor`, `/find-people` and `/outreach` appear. Approve the local server and browser actions only for your selected posting. Test browser access by asking Claude to open `https://example.com` and report the title. [Claude Code MCP setup](https://code.claude.com/docs/en/mcp)
 
 - [ ] **Try one posting.** Run `/find`, verify that it returns a queue heading, and choose one ID for `/apply JOB_ID`. Verify the agent stops before the final review action and lists unanswered fields.
 
@@ -169,15 +169,30 @@ Imports put Education first for degrees in progress. Tailoring follows the secti
 
 ## Track outreach
 
+Request your connections export yourself in LinkedIn under **Settings & Privacy → Data privacy → Get a copy of your data**. Select **Connections** if it is offered, or request the larger archive that includes it. Unzip the download and use the path to `Connections.csv`. The import reads the file locally and reports how many contacts were imported and how many match companies in the queue. The CSV and imported email addresses stay on your computer. [LinkedIn export instructions](https://www.linkedin.com/help/linkedin/answer/a566336/exporting-connections-from-linkedin)
+
 ```sh
+.venv/bin/jobhunt --home .jobhunt contacts import-linkedin /path/to/Connections.csv
 .venv/bin/jobhunt --home .jobhunt contacts add --name "Jordan Rivera" --company "Acme Robotics" --kind connection
-.venv/bin/jobhunt --home .jobhunt contacts list --company "Acme Robotics"
+.venv/bin/jobhunt --home .jobhunt contacts for JOB_ID
+.venv/bin/jobhunt --home .jobhunt contacts for "Acme Robotics"
+.venv/bin/jobhunt --home .jobhunt outreach log CONTACT_ID invite --confirmed
 .venv/bin/jobhunt --home .jobhunt outreach log CONTACT_ID message --confirmed
 .venv/bin/jobhunt --home .jobhunt outreach log CONTACT_ID reply
 .venv/bin/jobhunt --home .jobhunt outreach due
+.venv/bin/jobhunt --home .jobhunt outreach report
 ```
 
-Use `--job JOB_ID` to link a contact to a stored posting and `--at` with an ISO date or timestamp when recording a past event. The draft workflow prioritizes warm contacts. The due queue schedules a follow-up after five days without a reply and recommends closing after 14. Record `closed` to close an entry. The person sends each message and confirms it before the agent logs an outbound event. The MCP tools are `list_contacts`, `log_outreach` and `outreach_due`. [Outreach skill](agent/claude/skills/outreach/SKILL.md)
+Add contact details with `--school`, `--profile-url`, `--mutuals`, `--role`, `--note`, `--source` and `--source-url`. Use `--job JOB_ID` to link a contact to a stored posting. Ranked results show why each contact was prioritized. Company matching handles common legal suffixes and treats `&` and `and` alike. To add parent or subsidiary aliases, create `company_aliases.yaml` under `~/.jobhunt` or your custom `--home` directory.
+
+```yaml
+Acme Robotics:
+  - Acme Automation
+```
+
+Use `--at` with an ISO date or timestamp to record a past event. The due queue shows pending follow-ups, replies and closures, plus the remaining invite budget. It warns at the cap of 80 logged invites over a rolling seven days by default. To change it, set `preferences.weekly_invite_cap` in `profile.yaml`. The report groups contacts by kind and source. Within each group it counts distinct contacts, including how many you touched and how many replied or referred you. Reply rate is the share of touched contacts who replied, and appears once a group has at least five touched contacts.
+
+The person sends every invite and message and confirms the send before the agent records it. The MCP tools are `import_linkedin_connections`, `add_contact`, `contacts_for_job`, `list_contacts`, `log_outreach`, `outreach_due` and `outreach_report`. [People finder skill](agent/claude/skills/find-people/SKILL.md) · [Outreach skill](agent/claude/skills/outreach/SKILL.md)
 
 ## Privacy
 
