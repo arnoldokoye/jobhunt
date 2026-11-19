@@ -105,6 +105,12 @@ reviews and submits the application.
 
 Use the Playwright fallback if the extension cannot install the guard.
 
+What each path protects:
+
+- `jobhunt fill` (Playwright, its own browser profile): the submit block is installed before the page loads and also stops application requests at the network layer. This is the strongest path.
+- Claude in Chrome (your real Chrome): the agent runs the guard script in the page. It blocks submit clicks, Enter, form submit calls and requests to known application endpoints in that page. It cannot see the network layer, it must be re-run after every page change, and it does not block requests to other sites. The agent's never-click-Submit rule is still the main safeguard.
+- Codex's Chrome extension: its page scripts are read-only, so it cannot install the guard. Codex users use `jobhunt fill`.
+
 ```sh
 .venv/bin/jobhunt --home .jobhunt fill JOB_ID
 ```
