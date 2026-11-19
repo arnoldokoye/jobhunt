@@ -483,7 +483,7 @@ class JobHunt:
         return {"status": "ready" if path else "missing_pdf", "path": str(path) if path else None}
 
     def doctor(self):
-        from jobhunt.browser_setup import INSTALL_FIX, chromium_installed
+        from jobhunt.browser_setup import INSTALL_FIX, check_browser_setup, chromium_installed
         from jobhunt.tailor.source import parse_source
 
         report = {
@@ -544,6 +544,7 @@ class JobHunt:
         report["browser"] = {"ok": chromium_installed()}
         if not report["browser"]["ok"]:
             report["browser"]["fix"] = INSTALL_FIX
+        report["browser_setup"] = check_browser_setup()
         return report
 
 

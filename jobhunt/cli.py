@@ -27,6 +27,7 @@ def build_parser():
     init.add_argument("--remote", action="store_true", help="Include explicitly remote jobs")
     init.add_argument("--degree-in-progress")
     init.add_argument("--graduation-date", help="Expected graduation (YYYY-MM or YYYY-MM-DD)")
+    commands.add_parser("setup", help="Check Chrome and show how to install your agent's Chrome extension")
     commands.add_parser("doctor", help="Check local setup and show client verification steps")
     commands.add_parser("setup-browser", help="Download Chromium for jobhunt fill and show progress")
     find = commands.add_parser("find", help="Fetch public ATS postings")
@@ -172,6 +173,10 @@ def main(argv=None):
         match args.command:
             case "init":
                 result = app.init(_init_setup(args, app.profile_path.exists()))
+            case "setup":
+                from jobhunt.browser_setup import check_browser_setup
+
+                result = check_browser_setup()
             case "doctor":
                 result = app.doctor()
             case "setup-browser":

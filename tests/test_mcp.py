@@ -10,6 +10,7 @@ from mcp.client.stdio import stdio_client
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from jobhunt import service, sources
+from jobhunt.form_guard import get_page_guard_script
 from jobhunt.mcp_server import create_server
 from jobhunt.service import JobHunt
 from jobhunt.sources import Job
@@ -55,6 +56,7 @@ def test_stdio_server_tool_contract(tmp_path):
                     "import_resume", "tailor_resume", "list_contacts", "log_outreach", "outreach_due",
                     "add_contact", "import_linkedin_connections", "contacts_for_job", "outreach_report",
                     "setup_profile", "doctor", "setup_browser",
+                    "check_browser_setup", "get_page_guard_script",
                 }
                 prohibited = re.compile(
                     r"submit|send|sign[\s_-]*in|log[\s_-]*in|create[\s_-]+account",
@@ -73,6 +75,11 @@ def test_stdio_server_tool_contract(tmp_path):
 
                 facts = await call("get_profile_facts")
                 assert "resume" not in facts
+                assert await call("check_browser_setup") == (await call("doctor"))["browser_setup"]
+                assert await call("get_page_guard_script") == {"script": get_page_guard_script()}
+                assert await call("get_page_guard_script", {"ats": "greenhouse"}) == {
+                    "script": get_page_guard_script("greenhouse"),
+                }
                 args = {"job_id": "job-1", "url": POSTING}
                 assert (await call("check_destination", args))["status"] == "verified"
                 assert await call("get_resume_path", args) == {

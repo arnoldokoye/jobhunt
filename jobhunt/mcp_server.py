@@ -8,7 +8,8 @@ from typing import Any, Literal
 from mcp.server.fastmcp import Context, FastMCP
 from pydantic import BaseModel, Field
 
-from jobhunt.browser_setup import INSTALL_COMMAND
+from jobhunt.browser_setup import INSTALL_COMMAND, check_browser_setup as browser_setup_report
+from jobhunt.form_guard import get_page_guard_script as page_guard_script
 from jobhunt.profile.setup import ProfileSetup
 from jobhunt.service import DEFAULT_REFRESH_HOURS, JobHunt, discovery_timeout_result
 from jobhunt.sources import DEFAULT_TIME_BUDGET, DEFAULT_WORKERS, DiscoveryBudget
@@ -62,7 +63,12 @@ def create_server(app: JobHunt) -> FastMCP:
             "Use only stored profile and resume facts and leave ASK_USER fields to the person. "
             "Outreach is draft-only. The person sends each message themselves. "
             "For first run, call doctor and use setup_profile to ask one question at a time. "
-            "Announce the Chromium download and ask permission before calling setup_browser."
+            "The person installs and signs into their own Chrome extension. "
+            "For applying, prefer their agent's Chrome extension with a new tab. Verify the posting "
+            "with check_destination, evaluate get_page_guard_script before editing and again after "
+            "each navigation or step change, and fill only items marked filled in plan_answers. "
+            "Hand over before the final action. Use fill_form if the extension cannot run the guard. "
+            "Announce the fallback Chromium download and ask permission before calling setup_browser."
         ),
     )
 
@@ -83,6 +89,22 @@ def create_server(app: JobHunt) -> FastMCP:
     async def doctor() -> dict[str, Any]:
         """Check your local setup and show how to fix missing pieces. jobhunt never submits."""
         return await asyncio.to_thread(app.doctor)
+
+    @server.tool()
+    def check_browser_setup() -> dict[str, Any]:
+        """Check Chrome and local files for both agents' browser extensions. jobhunt never submits."""
+        return browser_setup_report()
+
+    @server.tool()
+    def get_page_guard_script(
+        ats: Literal["greenhouse", "lever", "ashby", "workday", "smartrecruiters"] | None = None,
+    ) -> dict[str, str]:
+        """Return a page guard function. Evaluate in each verified document and after every step change.
+
+        Verify that the guard is active before editing. The person takes over before the final action.
+        jobhunt never submits.
+        """
+        return {"script": page_guard_script(ats)}
 
     @server.tool()
     async def setup_browser(ctx: Context) -> dict[str, Any]:

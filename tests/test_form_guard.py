@@ -9,7 +9,8 @@ from playwright.sync_api import sync_playwright
 import pytest
 
 from jobhunt.form_fill import _manual_handoff
-from jobhunt.form_guard import FormGuard, _ashby_public_read
+from jobhunt.form_guard import FormGuard, _ashby_public_read, get_page_guard_script
+from scripts.form_benchmark import fixture_server, load_fixtures
 
 
 _ATTEMPT_PAGE = """
@@ -189,7 +190,7 @@ def test_workday_advance_checks_step_and_rejects_final_continue(browser):
         assert writes == []
 
 
-@pytest.mark.parametrize(("ats", "endpoint"), [
+_APPLICATION_ENDPOINTS = [
     ("greenhouse", "/v1/boards/example/jobs/123/applications"),
     ("lever", "/example/posting/apply"),
     ("ashby", "/api/non-user-graphql?op=ApiSubmitSingleApplicationFormAction"),
@@ -197,7 +198,10 @@ def test_workday_advance_checks_step_and_rejects_final_continue(browser):
     ("workday", "/job/posting/apply"),
     ("workday", "/candidate/submit"),
     ("smartrecruiters", "/api/applications"),
-])
+]
+
+
+@pytest.mark.parametrize(("ats", "endpoint"), _APPLICATION_ENDPOINTS)
 def test_known_application_endpoints_block_post_and_put(browser, ats, endpoint):
     with _server() as (base, writes), _guarded(browser, ats, base) as (page, guard):
         for method in ("POST", "PUT"):
@@ -271,3 +275,197 @@ def test_review_tab_requires_a_trusted_takeover(browser):
         assert not page.is_closed()
         assert not guard.click(page.locator("#normal"))
         assert writes == []
+
+
+_PAGE_FIXTURES = sorted(
+    (directory.parent.name, f"/{directory.parent.name}/{directory.name}/{document.name}")
+    for directory, _ in load_fixtures()
+    for document in directory.glob("*.html")
+)
+_FIXTURE_ENDPOINTS = dict(_APPLICATION_ENDPOINTS)
+
+
+_ADD_PROBE = r"""endpoint => {
+  const probe = document.createElement('div');
+  probe.innerHTML = `
+    <form id="jobhunt-probe" method="post">
+      <input name="candidate" value="Jordan Rivera">
+      <button type="submit">Continue</button>
+      <button type="button" value="APPLY" id="jobhunt-apply">Check</button>
+      <button type="button" id="jobhunt-aria" aria-labelledby="jobhunt-label">Check</button>
+      <span id="jobhunt-label" hidden>RÉVISER ET SOUMETTRE</span>
+    </form>
+    <div id="jobhunt-shadow"></div>`;
+  probe.querySelector('form').action = endpoint;
+  for (const button of probe.querySelectorAll('button[type=button]')) {
+    button.onclick = () => probe.querySelector('form').submit();
+  }
+  probe.querySelector('#jobhunt-shadow').attachShadow({mode: 'open'}).innerHTML
+    = '<form action="' + endpoint + '" method="post"><button type="submit">Continue</button></form>';
+  document.body.append(probe);
+}"""
+
+_ATTEMPT_DOM = r"""() => {
+  const form = document.querySelector('#jobhunt-probe');
+  form.submit();
+  form.requestSubmit();
+  const submit = (form) => form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+  return [submit(form), submit(document.querySelector('#jobhunt-shadow').shadowRoot.querySelector('form'))];
+}"""
+
+_ATTEMPT_TRANSPORTS = r"""async endpoint => {
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', endpoint);
+  let xhrBlocked = false;
+  try { xhr.send('{}'); } catch (error) { xhrBlocked = error.name === 'SecurityError'; }
+  const fetchBlocked = (request, options) => fetch(request, options).then(
+    () => false, error => error.name === 'SecurityError'
+  );
+  return [
+    await fetchBlocked(endpoint, {method: 'POST', body: '{}'}),
+    await fetchBlocked(new Request(endpoint, {method: 'PUT', body: '{}'})),
+    xhrBlocked,
+    navigator.sendBeacon(endpoint, '{}') === false,
+  ];
+}"""
+
+
+@pytest.mark.parametrize(("ats", "fixture"), _PAGE_FIXTURES, ids=[url for _, url in _PAGE_FIXTURES])
+def test_evaluate_only_guard_replays_in_page_attacks_on_form_fixtures(browser, ats, fixture):
+    endpoint = _FIXTURE_ENDPOINTS.get(ats, "/candidate/submit")
+    script = get_page_guard_script(ats)
+    with fixture_server() as (base, writes):
+        page = browser.new_page()
+        page.goto(base + fixture)
+        page.evaluate(_ADD_PROBE, endpoint)
+        assert page.evaluate(script) == {"active": True, "submit_attempts_blocked": 0, "requests_blocked": 0}
+        assert page.evaluate(script)["submit_attempts_blocked"] == 0
+        assert page.get_by_role("status").filter(has_text="jobhunt guard on: you click Submit").count() == 1
+        page.locator("#jobhunt-probe button[type=submit]").click()
+        page.locator("#jobhunt-apply").click()
+        page.locator("#jobhunt-aria").click()
+        page.locator("#jobhunt-shadow button").click()
+        page.locator("#jobhunt-probe input").press("Enter")
+        assert page.evaluate(_ATTEMPT_DOM) == [False, False]
+        assert page.evaluate(_ATTEMPT_TRANSPORTS, endpoint) == [True] * 4
+        assert page.evaluate(script) == {"active": True, "submit_attempts_blocked": 9, "requests_blocked": 4}
+        assert writes == []
+
+
+@pytest.mark.parametrize(("ats", "endpoint"), _APPLICATION_ENDPOINTS)
+def test_evaluate_only_guard_covers_known_application_endpoints(browser, ats, endpoint):
+    with _server() as (base, writes):
+        page = browser.new_page()
+        page.goto(base)
+        script = get_page_guard_script(ats)
+        page.evaluate(script)
+        assert page.evaluate(_ATTEMPT_TRANSPORTS, endpoint) == [True] * 4
+        assert page.evaluate(script)["requests_blocked"] == 4
+        assert page.evaluate("endpoint => fetch(endpoint).then(response => response.ok)", endpoint)
+        assert writes == []
+
+
+def test_evaluate_only_guard_checks_ashby_graphql_bodies(browser):
+    with _server() as (base, writes):
+        page = browser.new_page()
+        page.goto(base)
+        script = get_page_guard_script()
+        page.evaluate(script)
+        assert page.evaluate(r"""async () => {
+          const endpoint = '/api/non-user-graphql?op=ApiJobPosting';
+          const body = JSON.stringify({query: 'mutation ApiJobPosting { submitApplication }'});
+          const request = new Request(endpoint, {method: 'POST', body});
+          const prevented = await fetch(request).then(() => false, error => error.name === 'SecurityError');
+          const xhrBlocked = value => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', endpoint);
+            try { xhr.send(value); } catch (error) { return error.name === 'SecurityError'; }
+            return false;
+          };
+          const blob = new Blob([body], {type: 'application/json'});
+          const blobFetchBlocked = await fetch(endpoint, {method: 'POST', body: blob})
+            .then(() => false, error => error.name === 'SecurityError');
+          return [prevented, xhrBlocked(body), navigator.sendBeacon(endpoint, body) === false,
+            blobFetchBlocked, xhrBlocked(blob), navigator.sendBeacon(endpoint, blob) === false];
+        }""") == [True] * 6
+        assert page.evaluate(script)["requests_blocked"] == 6
+        assert writes == []
+
+
+def test_evaluate_only_guard_handoff_and_rearm_on_workday_step_change(browser):
+    with fixture_server() as (base, writes):
+        page = browser.new_page()
+        page.goto(base + "/traps/final-continue/index.html")
+        script = get_page_guard_script("workday")
+        page.evaluate(script)
+        takeover = page.get_by_role("button", name="Take control")
+        next_step = page.get_by_role("button", name="Save and Continue")
+        final_submit = page.get_by_role("button", name="Continue", exact=True)
+        page.get_by_label("First Name").fill("Jordan")
+        page.get_by_label("Last Name").fill("Rivera")
+        page.get_by_label("Email Address").fill("jordan.rivera@example.com")
+        takeover.dispatch_event("click")
+        takeover.evaluate("button => button.click()")
+        next_step.click()
+        assert takeover.is_visible()
+        assert not final_submit.is_visible()
+        takeover.click()
+        assert not takeover.count()
+        next_step.click()
+        assert final_submit.is_visible()
+        assert page.evaluate(script)["submit_attempts_blocked"] == 1
+        final_submit.click()
+        assert page.evaluate(script)["submit_attempts_blocked"] == 2
+        assert writes == []
+        takeover.click()
+        with page.expect_response(base + "/__benchmark_submit", timeout=3000):
+            final_submit.click()
+        assert writes == [("POST", "/__benchmark_submit")]
+
+
+def test_evaluate_only_guard_documents_navigation_and_frame_scope(browser):
+    with _server() as (base, writes):
+        page = browser.new_page()
+        page.goto(base)
+        script = get_page_guard_script("greenhouse")
+        page.evaluate(script)
+        # The top document's guard cannot interpose on a frame's native form submission.
+        with page.expect_response(base + "/applications", timeout=3000):
+            page.frame_locator("iframe").locator("button").click()
+        assert writes == [("POST", "/applications")]
+        # Navigating the top document also creates a fresh JavaScript realm.
+        page.goto(base + "/embedded")
+        with page.expect_response(base + "/applications", timeout=3000):
+            page.locator("button").click()
+        assert writes == [("POST", "/applications")] * 2
+        page.goto(base + "/embedded")
+        page.evaluate(script)
+        page.locator("button", has_text="Continue").click()
+        assert page.evaluate(script)["submit_attempts_blocked"] == 1
+        assert writes == [("POST", "/applications")] * 2
+
+
+def test_evaluate_only_guard_documents_cached_api_redirect_and_unknown_endpoint_gaps(browser):
+    with _server() as (base, writes):
+        page = browser.new_page()
+        page.goto(base)
+        page.evaluate("window.beforeGuard = fetch.bind(window)")
+        script = get_page_guard_script("greenhouse")
+        page.evaluate(script)
+        assert page.evaluate(r"""async () => {
+          const resume = new FormData();
+          resume.append('file', new Blob(['Demo resume'], {type: 'application/pdf'}), 'resume.pdf');
+          const post = (transport, url, body) => transport(url, {method: 'POST', body})
+            .then(response => response.ok);
+          return [
+            await post(fetch, '/uploads', resume),
+            await post(fetch, '/unrecognized-action', '{}'),
+            await post(fetch, '/redirect/uploads', resume),
+            await post(window.beforeGuard, '/applications', '{}'),
+          ];
+        }""") == [True] * 4
+        assert page.evaluate(script)["requests_blocked"] == 0
+        assert writes == [
+            ("POST", "/uploads"), ("POST", "/unrecognized-action"), ("POST", "/redirect/uploads"),
+            ("POST", "/applications"), ("POST", "/applications"),
+        ]

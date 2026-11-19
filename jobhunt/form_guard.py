@@ -39,7 +39,7 @@ _ASHBY_PUBLIC_READS = {
     "ApiOrganizationFromHostedJobsPageName": bytes.fromhex("d63b13f85679eaac1d2418df77ce68334a1fe62e9ed8cdd9815b3fa598f982a9"),
 }
 _BROWSER_GUARDS = r"""
-({modeEvent, advanceEvent, report, finalName}) => {
+({modeEvent, advanceEvent, report, finalName, pageReport}) => {
   const finalNamePattern = new RegExp(finalName.replace(/\\b/g,
     '(?:(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_])|(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_]))'), 'iu');
   const advanceName = /^(?:next|continue|save and continue)$/i;
@@ -59,7 +59,7 @@ _BROWSER_GUARDS = r"""
     + '[tabindex]:not(main,section,form,[role="tabpanel"],[role="group"],[role="radiogroup"],[role="listbox"]),'
     + ['button', 'link', 'menuitem', 'option', 'switch', 'tab', 'radio', 'checkbox', 'combobox', 'textbox']
       .map(role => `[role="${role}"]`).join(',');
-  const send = kind => window[report]?.(kind) ?? new Promise(resolve => {
+  const send = kind => pageReport ? Promise.resolve(pageReport(kind)) : window[report]?.(kind) ?? new Promise(resolve => {
     setTimeout(() => resolve(window[report]?.(kind)), 0);
   });
   const record = kind => send(kind).catch(() => {});
@@ -136,6 +136,9 @@ _BROWSER_GUARDS = r"""
   const onKey = event => {
     if (mode === 'released' || event.key !== 'Enter') return;
     const fields = event.composedPath().filter(el => el instanceof Element && el.matches(control));
+    if (pageReport && !fields.some(el => el.matches(
+      'input:not([type="button"],[type="reset"]),select,textarea,[contenteditable],[role="textbox"],[role="combobox"]'
+    ))) return;
     if (!(event.isTrusted && fields.some(el => isAuthForm(formFor(el))))) stop(event, 'Enter');
   };
   const changedMode = event => {
@@ -150,18 +153,23 @@ _BROWSER_GUARDS = r"""
       event.preventDefault();
     }
   };
+  const watched = new WeakSet();
   function watch(root) {
+    if (watched.has(root)) return;
+    watched.add(root);
     root.addEventListener('click', onClick, true);
     root.addEventListener('auxclick', onClick, true);
     root.addEventListener('keydown', onKey, true);
     root.addEventListener('submit', onSubmit, true);
-    root.addEventListener(advanceEvent, authorize, true);
+    if (advanceEvent) root.addEventListener(advanceEvent, authorize, true);
   }
-  window.addEventListener(modeEvent, changedMode, true);
+  if (modeEvent) window.addEventListener(modeEvent, changedMode, true);
   watch(window);
-  send('mode').then(current => {
-    if (current === 'released') mode = 'released';
-  }).catch(() => {});
+  if (!pageReport) {
+    send('mode').then(current => {
+      if (current === 'released') mode = 'released';
+    }).catch(() => {});
+  }
   const nativeAttach = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (options) {
     const root = nativeAttach.call(this, options);
@@ -182,8 +190,148 @@ _BROWSER_GUARDS = r"""
       },
     });
   }
+  if (pageReport) return active => {
+    mode = active ? 'active' : 'released';
+    if (!active) return;
+    // This script can run after a form has already built its open shadow DOM.
+    const scan = root => {
+      for (const el of root.querySelectorAll('*')) {
+        if (el.shadowRoot) {
+          watch(el.shadowRoot);
+          scan(el.shadowRoot);
+        }
+      }
+    };
+    scan(document);
+  };
 }
 """
+
+_PAGE_GUARD = r"""
+({installDom, finalName, endpoints, ashbyApi, ashbySubmit}) => {
+  const key = Symbol.for('jobhunt.pageGuard');
+  if (window[key]) return window[key]();
+
+  let active = false;
+  let submits = 0;
+  let requests = 0;
+  const setDomActive = installDom({finalName, pageReport: () => submits++});
+  const patterns = endpoints.map(pattern => new RegExp(pattern, 'i'));
+  const graphql = new RegExp(ashbyApi, 'i');
+  const ashbyOperation = new RegExp(ashbySubmit, 'i');
+  const decode = value => {
+    try { return decodeURIComponent(value); } catch { return value; }
+  };
+  const resolve = url => {
+    try { return new URL(url, document.baseURI); } catch { return null; }
+  };
+  const writing = method => active && String(method).trim().toUpperCase() !== 'GET';
+  const bodyText = body => {
+    if (body instanceof FormData) return Array.from(body, pair => pair.join('=')).join('&');
+    if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return new TextDecoder().decode(body);
+    return String(body ?? '');
+  };
+  const match = (url, body, synchronous = false) => {
+    const path = decode(decode(url.pathname));
+    return patterns.some(pattern => pattern.test(path))
+      || (graphql.test(path) && ((synchronous && body instanceof Blob)
+        || ashbyOperation.test(decode(url.search) + ' ' + decode(bodyText(body)))));
+  };
+  const blocked = () => {
+    requests++;
+    return new DOMException('jobhunt blocked an application request', 'SecurityError');
+  };
+
+  const fetch = window.fetch;
+  window.fetch = async function (input, options) {
+    const request = input instanceof Request ? input : null;
+    const url = writing(options?.method ?? request?.method ?? 'GET')
+      ? resolve(request ? request.url : input) : null;
+    if (url) {
+      if (match(url, options?.body)) throw blocked();
+      if (graphql.test(decode(decode(url.pathname)))) {
+        const body = options?.body;
+        const text = body instanceof Blob ? await body.text()
+          : request && body == null ? await request.clone().text() : body;
+        if (match(url, text)) throw blocked();
+      }
+    }
+    return Reflect.apply(fetch, this, arguments);
+  };
+
+  const xhrTargets = new WeakMap();
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    const target = {method: String(method), url: resolve(url)};
+    const result = Reflect.apply(open, this, arguments);
+    xhrTargets.set(this, target);
+    return result;
+  };
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function (body) {
+    const target = xhrTargets.get(this);
+    if (target?.url && writing(target.method) && match(target.url, body, true)) throw blocked();
+    return Reflect.apply(send, this, arguments);
+  };
+
+  const sendBeacon = Navigator.prototype.sendBeacon;
+  Navigator.prototype.sendBeacon = function (input, body) {
+    const url = active ? resolve(input) : null;
+    if (url && match(url, body, true)) {
+      blocked();
+      return false;
+    }
+    return Reflect.apply(sendBeacon, this, arguments);
+  };
+
+  const banner = document.createElement('div');
+  banner.style.cssText = 'all: initial; position: fixed; top: 8px; right: 8px; z-index: 2147483647';
+  const shadow = banner.attachShadow({mode: 'open'});
+  const panel = document.createElement('div');
+  panel.style.cssText = 'background: #142337; color: #fff; padding: 8px 12px; border-radius: 6px; '
+    + 'box-shadow: 0 2px 4px #0005; font: 14px system-ui, sans-serif';
+  const message = document.createElement('span');
+  message.setAttribute('role', 'status');
+  message.textContent = 'jobhunt guard on: you click Submit';
+  const takeover = document.createElement('button');
+  takeover.type = 'button';
+  takeover.style.marginLeft = '10px';
+  takeover.textContent = 'Take control';
+  takeover.addEventListener('click', event => {
+    if (!event.isTrusted) return;
+    active = false;
+    setDomActive(false);
+    banner.remove();
+  });
+  panel.append(message, takeover);
+  shadow.append(panel);
+
+  const enable = () => {
+    active = true;
+    setDomActive(true);
+    if (!banner.isConnected) document.documentElement.append(banner);
+    return {active, submit_attempts_blocked: submits, requests_blocked: requests};
+  };
+  Object.defineProperty(window, key, {value: enable});
+  return enable();
+}
+"""
+
+
+def get_page_guard_script(ats: str | None = None) -> str:
+    """Return a standalone function to evaluate in the current application's page."""
+    endpoint_patterns = [_GENERIC_SUBMISSION_PATH.pattern]
+    if ats in _APPLICATION_PATH:
+        endpoint_patterns.append(_APPLICATION_PATH[ats].pattern)
+    else:
+        endpoint_patterns.extend(pattern.pattern for pattern in _APPLICATION_PATH.values())
+    config = json.dumps({
+        "finalName": _FINAL_NAME.pattern,
+        "endpoints": endpoint_patterns,
+        "ashbyApi": _ASHBY_API.pattern,
+        "ashbySubmit": _APPLICATION_PATH["ashby"].pattern,
+    })
+    return f"() => ({_PAGE_GUARD})({{...{config}, installDom: {_BROWSER_GUARDS}}})"
 
 # Snapshot only the semantic name of the clicked element, independent of visual text.
 # ARIA snapshots escape names as JSON strings when quotes or special characters occur.

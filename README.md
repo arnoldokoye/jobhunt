@@ -97,6 +97,14 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
 
 ## Fill one application
 
+For an existing signed-in Chrome profile, prefer the agent's Chrome extension and follow the
+[apply skill](agent/claude/skills/apply/SKILL.md). Run `jobhunt setup` to check Chrome and both
+extensions at standard local paths. The extension path requires an evaluator that can install
+the guard in the page. Re-run the guard after navigation or a step change. Only the person
+reviews and submits the application.
+
+Use the Playwright fallback if the extension cannot install the guard.
+
 ```sh
 .venv/bin/jobhunt --home .jobhunt fill JOB_ID
 ```
