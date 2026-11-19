@@ -27,8 +27,23 @@ from jobhunt.sources.urls import verify_destination
 from jobhunt.store import DEFAULT_QUEUE_LIMIT, Store
 
 
-DEFAULT_REFRESH_HOURS = 6
+DEFAULT_REFRESH_HOURS = 0
+_ATS = ("greenhouse", "lever", "ashby", "workday")
 _BOARD_OUTCOMES = ("complete", "filtered", "partial", "failed", "gone", "skipped_gone", "skipped_recent")
+
+
+def _workday_slugs(boards):
+    return {board_key(board)[1] for board in boards if board["ats"] == "workday"}
+
+
+def _workday_coverage(slugs, history):
+    now = datetime.now(timezone.utc)
+    since = now - timedelta(hours=24)
+    successful = sum(
+        slug in slugs and bool(success) and since <= datetime.fromisoformat(success) <= now
+        for slug, (success, _) in history.items()
+    )
+    return {"successful": successful, "total": len(slugs)}
 
 
 class JobHunt:
@@ -101,7 +116,8 @@ class JobHunt:
         refresh_hours=DEFAULT_REFRESH_HOURS, full=False,
     ):
         store = self.database()
-        boards = [board for board in load_boards(boards_path) if ats is None or board["ats"] == ats]
+        catalog = load_boards(boards_path)
+        boards = [board for board in catalog if ats is None or board["ats"] == ats]
         if not boards:
             raise ValueError("No boards match the selection")
         if type(workers) is not int or workers < 1:
@@ -124,22 +140,45 @@ class JobHunt:
                 raise ValueError("Since hours is outside the supported range") from exc
         workers = min(workers, MAX_WORKERS)
         outcomes = dict.fromkeys(_BOARD_OUTCOMES, 0)
+        per_ats = {provider: dict.fromkeys(("ok", "partial", "failed"), 0) for provider in _ATS}
         gone = {(row["ats"], row["slug"]) for row in store.gone_boards()}
+        preferences = {}
+        if any(board["ats"] == "workday" for board in boards) and self.profile_path.is_file():
+            preferences = self.profile().get("preferences") or {}
+        favorite_names = {name.strip().casefold() for name in preferences.get("favorite_companies") or []}
+        favorites = set()
         active_boards = []
+        workday_boards = {}
         for board in boards:
-            if board_key(board) in gone:
+            provider, slug = board_key(board)
+            if provider == "workday" and (
+                board["company"].strip().casefold() in favorite_names
+                or slug.split("/")[0].casefold() in favorite_names
+            ):
+                favorites.add(slug)
+            if (provider, slug) in gone and not (provider == "workday" and slug in favorites):
                 outcomes["skipped_gone"] += 1
+            elif provider == "workday":
+                workday_boards.setdefault(slug, board)
+                if full:
+                    active_boards.append(board)
             else:
                 active_boards.append(board)
+        rotation_size = 0
+        if workday_boards and not full:
+            history = store.workday_history()
+            rotation_size = math.ceil(len(workday_boards) / 4)
+            # Break success ties by oldest attempt so persistently failing boards
+            # take turns with other boards that have yet to succeed.
+            ordered = sorted(workday_boards, key=lambda slug: history.get(slug, ("", "")))
+            selected = set(ordered[:rotation_size]) | favorites
+            active_boards.extend(workday_boards[slug] for slug in ordered if slug in selected)
         if limit_boards is not None:
             if limit_boards < 1:
                 raise ValueError("Board limit must be positive")
             active_boards = active_boards[:limit_boards]
         has_workday = any(board["ats"] == "workday" for board in active_boards)
-        new_grad = has_workday and self.profile_path.is_file() and any(
-            level.strip().casefold() == "new grad"
-            for level in (self.profile().get("preferences") or {}).get("levels") or []
-        )
+        new_grad = any(level.strip().casefold() == "new grad" for level in preferences.get("levels") or [])
         workday_scopes = {}
         cached = store.recent_workday_scans(recent_since) if has_workday and recent_since and not full else {}
         scan_boards = []
@@ -155,7 +194,7 @@ class JobHunt:
             if provider == "workday":
                 scope = json.dumps([search.strip(), new_grad, since_hours, bool(board.get("favorite"))])
                 workday_scopes[slug] = scope
-                if (slug, scope) in cached:
+                if slug not in favorites and (slug, scope) in cached:
                     outcomes["skipped_recent"] += 1
                     for job in cached[slug, scope]:
                         if cutoff and job.posted_at and datetime.fromisoformat(job.posted_at) + timedelta(days=1) <= cutoff:
@@ -171,10 +210,11 @@ class JobHunt:
                     client, scan_boards, search=search, workers=workers, new_grad=new_grad,
                     board_timeout=board_timeout, since_hours=since_hours, progress=progress,
                 )
-        store.save_refreshes(refreshes, workday_scopes=workday_scopes)
         issues = []
         for refresh in refreshes:
             outcomes[refresh.status] += 1
+            count_as = {"complete": "ok", "filtered": "ok", "gone": "failed"}.get(refresh.status, refresh.status)
+            per_ats[refresh.ats][count_as] += 1
             if refresh.status in {"partial", "failed", "gone"}:
                 issues.append({
                     "ats": refresh.ats, "slug": refresh.slug, "status": refresh.status,
@@ -182,10 +222,22 @@ class JobHunt:
                 })
             for job in refresh.jobs:
                 add_job(job)
-        return {"jobs": list(jobs.values()), "boards": outcomes, "issues": issues}
+        store.save_refreshes(refreshes, workday_scopes=workday_scopes, per_ats=per_ats)
+        return {
+            "jobs": list(jobs.values()), "boards": outcomes, "issues": issues, "per_ats": per_ats,
+            "workday_rotation_slice_size": rotation_size,
+            "workday_coverage": _workday_coverage(_workday_slugs(catalog), store.workday_history()),
+        }
 
     def gone_boards(self):
         return self.database().gone_boards()
+
+    def board_coverage(self, boards_path=None):
+        store = self.database()
+        return {
+            "per_ats": store.last_discovery_summary(),
+            "workday_coverage": _workday_coverage(_workday_slugs(load_boards(boards_path)), store.workday_history()),
+        }
 
     def rank_jobs(self, job_id=None):
         store = self.database()

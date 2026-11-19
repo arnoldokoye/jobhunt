@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS workday_scans (
     job_ids TEXT NOT NULL,
     PRIMARY KEY (slug, scope)
 );
+CREATE TABLE IF NOT EXISTS discovery_summary (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    per_ats TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS board_jobs (
     ats TEXT NOT NULL,
     slug TEXT NOT NULL,
@@ -254,12 +258,20 @@ class Store:
             for job in jobs:
                 _save_job(conn, job)
 
-    def save_refreshes(self, refreshes, *, workday_scopes=None):
+    def save_refreshes(self, refreshes, *, workday_scopes=None, per_ats=None):
         """Record board results and deactivate only jobs missing from a complete read."""
-        if not refreshes:
+        if not refreshes and per_ats is None:
             return
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if per_ats is not None:
+                conn.execute(
+                    """INSERT INTO discovery_summary (id, per_ats) VALUES (1, ?)
+                    ON CONFLICT(id) DO UPDATE SET per_ats=excluded.per_ats""",
+                    (json.dumps(per_ats),),
+                )
+            if not refreshes:
+                return
             targets = {(result.ats, result.slug) for result in refreshes}
             legacy_rows = conn.execute(
                 """SELECT id, source, url FROM jobs j
@@ -329,6 +341,28 @@ class Store:
                 if item["id"] is not None:
                     jobs.append(Job(**item))
             return scans
+
+    def workday_history(self):
+        """Return latest successes across search scopes and latest attempts by board."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT r.slug, r.started_at, MAX(s.last_success_at) AS scoped_success, r.status
+                FROM board_refreshes r LEFT JOIN workday_scans s ON r.slug=s.slug
+                WHERE r.ats='workday' GROUP BY r.slug"""
+            )
+            return {
+                row["slug"]: (
+                    max(row["scoped_success"] or "",
+                        row["started_at"] if row["status"] in {"complete", "filtered"} else ""),
+                    row["started_at"],
+                )
+                for row in rows
+            }
+
+    def last_discovery_summary(self):
+        with self.connect() as conn:
+            row = conn.execute("SELECT per_ats FROM discovery_summary WHERE id=1").fetchone()
+            return json.loads(row["per_ats"]) if row else None
 
     def save_workday_detail(self, original, detail):
         """Merge lazy details without replacing a concurrent listing update."""

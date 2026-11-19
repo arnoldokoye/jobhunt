@@ -36,11 +36,14 @@ def build_parser():
     find.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     find.add_argument("--since-hours", type=int, metavar="N", help="Keep Workday postings from the last N hours")
     find.add_argument("--refresh-hours", type=float, default=DEFAULT_REFRESH_HOURS, metavar="N",
-                      help="Reuse successful Workday searches for N hours (default 6, 0 disables)")
-    find.add_argument("--full", action="store_true", help="Refresh Workday even when a recent result is cached")
+                      help="Opt in to reusing matching Workday results for N hours")
+    find.add_argument("--full", action="store_true", help="Scan all eligible Workday boards (may be rate-limited)")
     find.add_argument("--board-timeout", type=float, metavar="SECONDS", help="Override the board time budget")
     boards = commands.add_parser("boards", help="Inspect locally recorded board statuses")
-    boards.add_argument("--gone", action="store_true", required=True, help="List boards that returned HTTP 404")
+    board_view = boards.add_mutually_exclusive_group(required=True)
+    board_view.add_argument("--gone", action="store_true", help="List boards that returned HTTP 404")
+    board_view.add_argument("--coverage", action="store_true", help="Show latest run counts and 24-hour Workday coverage")
+    boards.add_argument("--boards", type=Path, help="Use a custom catalog for coverage")
     rank = commands.add_parser("rank", help="Rank stored postings")
     rank.add_argument("job_id", nargs="?")
     resume = commands.add_parser("import-resume", help="Preview and import a local PDF, DOCX or TXT resume")
@@ -137,6 +140,15 @@ def _progress(done, total, refresh):
         print(f"Boards refreshed: {done}/{total}", file=sys.stderr, flush=True)
 
 
+def _print_coverage(result):
+    for ats, counts in (result["per_ats"] or {}).items():
+        print(f"{ats}: {counts['ok']:,} ok, {counts['partial']:,} partial, {counts['failed']:,} failed",
+              file=sys.stderr)
+    coverage = result["workday_coverage"]
+    print(f"Workday coverage: {coverage['successful']:,} of {coverage['total']:,} boards "
+          "scanned successfully in the last 24 h", file=sys.stderr)
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -152,21 +164,25 @@ def main(argv=None):
 
                 result = setup_browser()
             case "find":
+                if args.full and args.ats in {None, "workday"}:
+                    print("Warning: a full Workday pass may be rate-limited.", file=sys.stderr, flush=True)
                 result = app.find_jobs(
                     args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,
                     workers=args.workers, board_timeout=args.board_timeout,
                     since_hours=args.since_hours, progress=_progress, refresh_hours=args.refresh_hours, full=args.full,
                 )
+                _print_coverage(result)
                 counts = result["boards"]
-                if counts["partial"] or counts["failed"]:
-                    print(f"Board refresh incomplete: {counts['partial']} partial, "
-                          f"{counts['failed']} failed. See issues in the result.", file=sys.stderr)
                 if counts["gone"]:
                     print(f"{counts['gone']} boards returned HTTP 404. See jobhunt boards --gone.", file=sys.stderr)
                 if counts["skipped_recent"]:
                     print(f"Reused recent Workday results from {counts['skipped_recent']} boards.", file=sys.stderr)
             case "boards":
-                result = app.gone_boards()
+                if args.coverage:
+                    result = app.board_coverage(args.boards)
+                    _print_coverage(result)
+                else:
+                    result = app.gone_boards()
             case "rank":
                 result = app.rank_jobs(args.job_id)
             case "import-resume":

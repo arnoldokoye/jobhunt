@@ -5,6 +5,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from jobhunt import service
+
 _FIXTURES = Path(__file__).parent / "fixtures" / "ats"
 _SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "benchmark_discovery.py"
 
@@ -17,12 +19,15 @@ def benchmark_discovery():
     return module
 
 
-def test_live_benchmark_reports_per_ats_outcomes(benchmark_discovery, monkeypatch, capsys):
+def test_live_benchmark_reports_default_rotation_and_per_ats_outcomes(benchmark_discovery, monkeypatch, capsys):
     boards = [
         {"ats": ats, "slug": "acme-robotics", "company": "Acme Robotics"}
         for ats in ("greenhouse", "lever", "ashby")
     ]
-    boards.append({"ats": "workday", "slug": "acme-robotics/wd1/Careers", "company": "Acme Robotics"})
+    boards.extend(
+        {"ats": "workday", "slug": f"acme-robotics-{i}/wd1/Careers", "company": "Acme Robotics"}
+        for i in range(5)
+    )
     greenhouse = json.loads((_FIXTURES / "greenhouse.json").read_text())
     workday = json.loads((_FIXTURES / "workday.json").read_text())
     for posting in workday["jobPostings"]:
@@ -36,7 +41,7 @@ def test_live_benchmark_reports_per_ats_outcomes(benchmark_discovery, monkeypatc
             return httpx.Response(404)
         if host == "api.lever.co":
             return httpx.Response(429, headers={"Retry-After": "120"})
-        if host == "acme-robotics.wd1.myworkdayjobs.com":
+        if host.endswith(".myworkdayjobs.com"):
             assert request.method == "POST"
             assert json.loads(request.content)["searchText"] == "intern"
             return httpx.Response(200, json=workday)
@@ -47,18 +52,20 @@ def test_live_benchmark_reports_per_ats_outcomes(benchmark_discovery, monkeypatc
     def mock_client(**kwargs):
         return create_client(transport=httpx.MockTransport(respond), **kwargs)
 
-    monkeypatch.setattr(benchmark_discovery, "load_boards", lambda: boards)
+    monkeypatch.setattr(service, "load_boards", lambda path=None: boards)
     monkeypatch.setattr(benchmark_discovery.httpx, "Client", mock_client)
     monkeypatch.delenv("CI", raising=False)
     benchmark_discovery.main(["--live"])
 
     output = capsys.readouterr().out
-    assert "4 live boards searched for 'intern' in " in output
+    assert "5 live boards searched for 'intern' in " in output
+    assert "Workday rotation slice: 2 boards" in output
     assert "ashby: 0 ok, 0 partial, 1 failed" in output
     assert "greenhouse: 1 ok, 0 partial, 0 failed" in output
     assert "lever: 0 ok, 0 partial, 1 failed" in output
-    assert "workday: 1 ok, 0 partial, 0 failed" in output
-    assert "Rate-limit failures (HTTP 429/503): 1/4 (25.00%), plus 0 partial boards" in output
+    assert "workday: 2 ok, 0 partial, 0 failed" in output
+    assert "Board failures: 2/5 (40.00%)" in output
+    assert "Rate-limit failures (HTTP 429/503): 1/5 (20.00%), plus 0 partial boards" in output
 
 
 def test_benchmark_live_requires_opt_in_and_refuses_ci(benchmark_discovery, monkeypatch, capsys):

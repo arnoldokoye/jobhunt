@@ -5,8 +5,9 @@ import json
 import httpx
 import pytest
 
+from jobhunt.cli import main
 from jobhunt.service import JobHunt
-from jobhunt.sources import Job, refresh_boards
+from jobhunt.sources import BoardRefresh, Job, board_key, refresh_boards
 from jobhunt.store import Store
 
 
@@ -189,15 +190,15 @@ def test_workday_recent_scan_reuses_results_and_can_be_forced(workday_app):
     assert len(original["jobs"]) == 1
     assert original["boards"]["filtered"] == 1
     app = JobHunt(app.home)
-    cached = app.find_jobs("intern", since_hours=48)
+    cached = app.find_jobs("intern", since_hours=48, refresh_hours=6)
     assert cached["jobs"] == original["jobs"]
     assert cached["boards"]["skipped_recent"] == 1
     assert requests == ["intern"]
     assert app.find_jobs("robotics")["jobs"] == []
-    assert app.find_jobs("robotics")["boards"]["skipped_recent"] == 1
+    assert app.find_jobs("robotics", refresh_hours=6)["boards"]["skipped_recent"] == 1
     route["status"] = 500
     assert app.find_jobs("intern", since_hours=48, full=True)["boards"]["failed"] == 1
-    assert app.find_jobs("intern", since_hours=48)["jobs"] == original["jobs"]
+    assert app.find_jobs("intern", since_hours=48, refresh_hours=6)["jobs"] == original["jobs"]
     route["status"] = 200
     assert app.find_jobs("intern", since_hours=48, refresh_hours=0)["boards"]["filtered"] == 1
     with app.store.connect() as conn:
@@ -208,7 +209,7 @@ def test_workday_recent_scan_reuses_results_and_can_be_forced(workday_app):
         assert datetime.fromisoformat(row["last_success_at"]).date() == newest
         expired = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()
         conn.execute("UPDATE workday_scans SET last_success_at=?", (expired,))
-    assert app.find_jobs("intern", since_hours=48)["boards"]["filtered"] == 1
+    assert app.find_jobs("intern", since_hours=48, refresh_hours=6)["boards"]["filtered"] == 1
     assert requests == ["intern", "robotics", "intern", "intern", "intern"]
 
 
@@ -236,8 +237,132 @@ def test_workday_new_grad_profile_changes_the_search_scope(workday_app, monkeypa
     app.find_jobs("intern")
     monkeypatch.setattr(app, "profile", lambda: {"preferences": {"levels": ["new grad"]}})
     assert app.find_jobs("intern")["boards"]["filtered"] == 1
-    assert app.find_jobs("intern")["boards"]["skipped_recent"] == 1
+    assert app.find_jobs("intern", refresh_hours=6)["boards"]["skipped_recent"] == 1
     assert requests == ["intern", "intern", "new grad"]
+
+
+def test_workday_rotation_picks_never_successful_then_oldest_with_favorites(tmp_path, monkeypatch, capsys):
+    app = JobHunt(tmp_path)
+    app.init({"preferences": {"favorite_companies": ["  Favorite Company ", "FAVORITE-TENANT"]}})
+    workday = [
+        {"ats": "workday", "company": company, "tenant": tenant, "wd": "wd1", "site": site}
+        for tenant, company, site in (
+            ("newer", "Newer", "Careers"),
+            ("oldest", "Oldest", "Careers"),
+            ("never", "Never", "Careers"),
+            ("partial", "Partial", "Careers"),
+            ("favorite-name", "Favorite Company", "Careers"),
+            ("favorite-tenant", "Another Company", "Careers"),
+            ("favorite-tenant", "Another Company", "Other"),
+        )
+    ]
+    other = [BOARD, {**BOARD, "ats": "lever"}, {**BOARD, "ats": "ashby"}]
+    now = datetime.now(timezone.utc)
+    for index, (target, status, hours) in enumerate((
+        (workday[0], "complete", 20), (workday[1], "filtered", 30),
+        (workday[3], "partial", 2), (workday[4], "complete", 1),
+        (workday[5], "complete", 1), (workday[6], "gone", 1),
+    )):
+        ats, slug = board_key(target)
+        app.store.save_refreshes(
+            [BoardRefresh(ats, slug, status, [], None, (now - timedelta(hours=hours)).isoformat())],
+            workday_scopes={slug: str(index)},
+        )
+    monkeypatch.setattr("jobhunt.service.load_boards", lambda _: workday + other)
+    calls = []
+
+    def respond(request):
+        if request.method == "POST":
+            calls.append("/".join(request.url.path.split("/")[3:5]))
+            return httpx.Response(200, json={"jobPostings": [], "total": 0})
+        calls.append(request.url.host)
+        payload = [] if request.url.host == "api.lever.co" else {"jobs": []}
+        return httpx.Response(200, json=payload)
+
+    client = httpx.Client
+    monkeypatch.setattr("jobhunt.service.httpx.Client",
+                        lambda **kwargs: client(transport=httpx.MockTransport(respond), **kwargs))
+    expected_other = ["boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com"]
+    first = app.find_jobs(workers=1)
+    assert first["workday_rotation_slice_size"] == 2
+    assert calls[:3] == expected_other
+    assert calls[3:5] == ["never/Careers", "partial/Careers"]
+    favorites = {"favorite-name/Careers", "favorite-tenant/Careers", "favorite-tenant/Other"}
+    assert set(calls[5:]) == favorites
+    calls.clear()
+    second = app.find_jobs(workers=1)
+    assert second["per_ats"]["workday"] == {"ok": 5, "partial": 0, "failed": 0}
+    assert calls[:3] == expected_other
+    assert calls[3:5] == ["oldest/Careers", "newer/Careers"]
+    assert set(calls[5:]) == favorites
+    calls.clear()
+    assert main(["--home", str(tmp_path), "find", "--full", "--workers", "1"]) == 0
+    output = capsys.readouterr()
+    full = json.loads(output.out)
+    assert "Warning: a full Workday pass may be rate-limited." in output.err
+    assert "workday: 7 ok, 0 partial, 0 failed" in output.err
+    assert "Workday coverage: 7 of 7 boards scanned successfully in the last 24 h" in output.err
+    assert full["per_ats"]["workday"]["ok"] == 7
+    assert len(calls) == 10
+
+
+def test_workday_rate_limited_run_keeps_success_and_queue(workday_app, monkeypatch):
+    app, requests, route = workday_app
+    tick = 0
+
+    def advance(delay):
+        nonlocal tick
+        tick += delay
+
+    monkeypatch.setattr("jobhunt.sources.monotonic", lambda: tick)
+    monkeypatch.setattr("jobhunt.sources.sleep", advance)
+    [job] = app.find_jobs("intern")["jobs"]
+    before = app.store.workday_history()["acme/wd1/Careers"][0]
+    route["status"] = 429
+    failed = app.find_jobs("intern")
+    assert failed["per_ats"]["workday"] == {"ok": 0, "partial": 0, "failed": 1}
+    assert app.store.workday_history()["acme/wd1/Careers"][0] == before
+    assert failed["workday_coverage"] == {"successful": 1, "total": 1}
+    assert [item["id"] for item in app.get_queue()["jobs"]] == [job["id"]]
+    assert requests == ["intern"] * 3
+
+
+def test_workday_coverage_counts_recent_distinct_successful_catalog_boards(
+    tmp_path, monkeypatch, capsys
+):
+    app = JobHunt(tmp_path)
+    app.init()
+    now = datetime(2026, 11, 18, 12, tzinfo=timezone.utc)
+
+    class FixedDate(datetime):
+        @classmethod
+        def now(cls, tz):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr("jobhunt.service.datetime", FixedDate)
+    names = ("recent", "edge", "old", "partial", "future", "never")
+    boards = [{"ats": "workday", "company": name, "slug": f"{name}/wd1/Careers"} for name in names]
+    monkeypatch.setattr("jobhunt.service.load_boards", lambda _: boards)
+    expected = {"greenhouse": {"ok": 1, "partial": 1, "failed": 0}}
+    for name, status, hours, scope in (
+        ("recent", "complete", 4, "first"),
+        ("recent", "filtered", 2, "second"),
+        ("recent", "failed", 1, "second"),
+        ("edge", "filtered", 24, "first"),
+        ("old", "complete", 25, "first"),
+        ("partial", "partial", 1, "first"),
+        ("outside", "complete", 1, "first"),
+        ("future", "complete", -1, "first"),
+    ):
+        slug = f"{name}/wd1/Careers"
+        result = BoardRefresh("workday", slug, status, [], None, (now - timedelta(hours=hours)).isoformat())
+        app.store.save_refreshes([result], workday_scopes={slug: scope}, per_ats=expected)
+
+    assert main(["--home", str(tmp_path), "boards", "--coverage"]) == 0
+    output = capsys.readouterr()
+    assert "greenhouse: 1 ok, 1 partial, 0 failed" in output.err
+    assert "Workday coverage: 2 of 6 boards scanned successfully in the last 24 h" in output.err
+    assert json.loads(output.out) == {"per_ats": expected, "workday_coverage": {"successful": 2, "total": 6}}
 
 
 def test_workday_llm_ranking_loads_description_before_review(workday_app, monkeypatch):

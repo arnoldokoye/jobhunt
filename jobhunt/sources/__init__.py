@@ -1,7 +1,7 @@
 """Read-only adapters for public ATS job boards."""
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -38,7 +38,10 @@ _PAGE_SIZE = 20
 _CATALOG_PAGE_CAP = 2
 _FAVORITE_PAGE_CAP = 5
 MAX_WORKERS = DEFAULT_WORKERS = 8
-DEFAULT_WORKDAY_REQUESTS_PER_SECOND = 20
+DEFAULT_WORKDAY_REQUESTS_PER_SECOND = 2
+_WORKDAY_BURST = 4
+_WORKDAY_CONCURRENCY = 3
+_WORKDAY_PAUSE_SECONDS = 60
 UNKNOWN_TITLE = "Untitled posting"
 _RATE_STATUSES = {429, 503}
 
@@ -96,28 +99,53 @@ class _RateLimited(BoardFetchError):
 class _RequestPolicy:
     """Share host limits, Retry-After cooldowns and Workday pacing across workers."""
 
-    def __init__(self, workday_requests_per_second):
-        self.workday_interval = 1 / workday_requests_per_second
-        self.workday_next = 0.0
+    def __init__(self, workday_requests_per_second, *, defer_workday_retries=False):
+        self.workday_rate = workday_requests_per_second
+        self.workday_tokens = _WORKDAY_BURST
+        self.workday_refill = monotonic()
+        self.workday_slots = BoundedSemaphore(_WORKDAY_CONCURRENCY)
+        self.workday_429s = 0
+        self.workday_paused_until = 0.0
+        self.defer_workday_retries = defer_workday_retries
         self.host_slots = {}
         self.cooldowns = {}
         self.lock = Lock()
         self.recovery = False
 
-    def defer(self, host, status, delay):
+    def observe_response(self, host, provider, status, delay):
         with self.lock:
-            until = monotonic() + delay
-            if host not in self.cooldowns or until > self.cooldowns[host][0]:
+            now = monotonic()
+            until = now + delay
+            if delay and until > self.cooldowns.get(host, (0.0, None))[0]:
                 self.cooldowns[host] = until, status
+            if provider == "workday" and now >= self.workday_paused_until:
+                self.workday_429s = self.workday_429s + 1 if status == 429 else 0
+                if self.workday_429s == 2:
+                    self.workday_paused_until = now + _WORKDAY_PAUSE_SECONDS
+                    self.workday_429s = 0
+
+    def workday_ready_at(self, host=None):
+        with self.lock:
+            return max(self.workday_paused_until, self.cooldowns.get(host, (0.0, None))[0])
+
+    def wait_for_workday(self, host=None):
+        """Wait before starting the board's time budget."""
+        while True:
+            remaining = self.workday_ready_at(host) - monotonic()
+            if remaining <= 0:
+                return
+            sleep(min(remaining, _WORKDAY_PAUSE_SECONDS))
 
     @contextmanager
     def permit(self, host, provider, deadline):
         workday = provider == "workday"
-        limit = (1 if workday else 2) if self.recovery else (2 if workday else MAX_WORKERS)
-        with self.lock:
-            slots = self.host_slots.get(host)
-            if slots is None:
-                slots = self.host_slots[host] = BoundedSemaphore(limit)
+        if workday:
+            slots = self.workday_slots
+        else:
+            with self.lock:
+                slots = self.host_slots.get(host)
+                if slots is None:
+                    slots = self.host_slots[host] = BoundedSemaphore(2 if self.recovery else MAX_WORKERS)
         if not slots.acquire(timeout=_remaining(deadline)):
             raise BoardTimeout("board timeout")
         try:
@@ -127,10 +155,20 @@ class _RequestPolicy:
                     until, status = self.cooldowns.get(host, (0.0, None))
                     if until >= deadline:
                         raise _RateLimited(status, retryable=False)
-                    ready = max(until, self.workday_next) if workday else until
+                    ready = until
+                    if workday:
+                        if now < self.workday_paused_until:
+                            raise _RateLimited(429, retryable=False)
+                        self.workday_tokens = min(
+                            _WORKDAY_BURST,
+                            self.workday_tokens + (now - self.workday_refill) * self.workday_rate,
+                        )
+                        self.workday_refill = now
+                        if self.workday_tokens < 1:
+                            ready = max(ready, now + (1 - self.workday_tokens) / self.workday_rate)
                     if now >= ready:
                         if workday:
-                            self.workday_next = now + self.workday_interval
+                            self.workday_tokens -= 1
                         break
                 _sleep_until_retry(ready - now, deadline)
             yield
@@ -439,7 +477,8 @@ def _retry_after(value):
     value = value.strip()
     if re.fullmatch(r"[0-9]+", value):
         try:
-            return float(value)
+            delay = float(value)
+            return delay if math.isfinite(delay) else 0.0
         except ValueError:
             return 0.0
     try:
@@ -461,7 +500,7 @@ def _request(client: httpx.Client, url: str, policy, provider, *, deadline, sear
             with policy.permit(host, provider, deadline):
                 return _read_response(client, url, policy, provider, host, deadline, search_body)
         except _RateLimited as exc:
-            if attempt == 3 or not exc.retryable:
+            if (provider == "workday" and policy.defer_workday_retries) or attempt == 3 or not exc.retryable:
                 raise
             last_rate = exc.status
             delay = 0.5 * 2 ** rate_retries + uniform(0, 0.25)
@@ -498,11 +537,11 @@ def _read_response(client, url, policy, provider, host, deadline, search_body):
         headers={"User-Agent": "jobhunt", "Accept": "application/json"},
         follow_redirects=False, timeout=timeout,
     ) as response:
-        if response.status_code in _RATE_STATUSES:
-            delay = _retry_after(response.headers.get("Retry-After"))
-            if delay:
-                policy.defer(host, response.status_code, delay)
-            raise _RateLimited(response.status_code, retryable=monotonic() + delay < deadline)
+        status = response.status_code
+        delay = _retry_after(response.headers.get("Retry-After")) if status in _RATE_STATUSES else 0
+        policy.observe_response(host, provider, status, delay)
+        if status in _RATE_STATUSES:
+            raise _RateLimited(status, retryable=monotonic() + delay < deadline)
         response.raise_for_status()
         data = bytearray()
         for chunk in response.iter_bytes():
@@ -541,9 +580,14 @@ def _title_matches(title, words):
     return all(word in title.casefold() for word in words)
 
 
+def _workday_host(slug):
+    tenant, instance, _ = slug.split("/")
+    return f"{tenant}.{instance}.myworkdayjobs.com".lower()
+
+
 def _workday_jobs(client, board, slug, search, deadline, cutoff, policy, new_grad):
-    tenant, instance, site = slug.split("/")
-    public = f"https://{tenant}.{instance}.myworkdayjobs.com"
+    tenant, _, site = slug.split("/")
+    public = f"https://{_workday_host(slug)}"
     api = f"{public}/wday/cxs/{tenant}/{site}"
     now = datetime.now(timezone.utc)
     terms = [search]
@@ -554,6 +598,7 @@ def _workday_jobs(client, board, slug, search, deadline, cutoff, policy, new_gra
     issues = []
     newest = None
     read_page = False
+    rate_limited = False
     filtered = bool(search or new_grad or cutoff is not None)
 
     def issue(field, problem):
@@ -576,6 +621,7 @@ def _workday_jobs(client, board, slug, search, deadline, cutoff, policy, new_gra
                 if not read_page:
                     raise
                 issues.append(_failure_reason(exc, fallback="Workday listing page unavailable"))
+                rate_limited = isinstance(exc, _RateLimited)
                 break
             read_page = True
             if expected_total is not None and total != expected_total:
@@ -612,6 +658,8 @@ def _workday_jobs(client, board, slug, search, deadline, cutoff, policy, new_gra
                 break
         else:
             filtered = True
+        if rate_limited:
+            break
     return _BoardListing(list(jobs.values()), issues, newest, filtered)
 
 
@@ -736,11 +784,13 @@ def refresh_boards(
     search = search.strip()
     targets = list(boards) if boards is not None else load_boards()
     keys = [board_key(board) for board in targets]
-    policy = _RequestPolicy(workday_requests_per_second)
+    policy = _RequestPolicy(workday_requests_per_second, defer_workday_retries=True)
 
-    def fetch(index):
+    def fetch(index, *, final):
         board = targets[index]
         provider, slug = keys[index]
+        if provider == "workday":
+            policy.wait_for_workday(_workday_host(slug) if final else None)
         started_at = datetime.now(timezone.utc).isoformat()
         deadline = _deadline(provider, board_timeout)
         try:
@@ -761,17 +811,45 @@ def refresh_boards(
         return BoardRefresh(provider, slug, status, listing.jobs, reason, started_at, listing.newest_posted_at)
 
     results = {}
-    retry = []
+    retry = {}
 
     def run_pass(indices, concurrency, *, final):
-        with ThreadPoolExecutor(max_workers=concurrency) as pool:
-            futures = {pool.submit(fetch, index): index for index in indices}
+        workday = []
+        other = []
+        for index in indices:
+            (workday if keys[index][0] == "workday" else other).append(index)
+        if final:
+            workday.sort(key=lambda index: policy.workday_ready_at(_workday_host(keys[index][1])))
+        if concurrency == 1:
+            batches = [(other + workday, 1)]
+        elif workday and other:
+            workday_workers = min(len(workday), _WORKDAY_CONCURRENCY, concurrency - 1)
+            batches = [(workday, workday_workers), (other, concurrency - workday_workers)]
+        elif workday:
+            batches = [(workday, min(concurrency, _WORKDAY_CONCURRENCY))]
+        else:
+            batches = [(other, concurrency)]
+
+        with ExitStack() as stack:
+            futures = {}
+            for batch, size in batches:
+                pool = stack.enter_context(ThreadPoolExecutor(max_workers=size))
+                futures.update((pool.submit(fetch, index, final=final), index) for index in batch)
             for future in as_completed(futures):
                 index = futures[future]
                 result = future.result()
-                if not final and result.status == "failed" and result.reason in {"HTTP 429", "HTTP 503"}:
-                    retry.append(index)
+                rate_limited = {"HTTP 429", "HTTP 503"}.intersection((result.reason or "").split("; "))
+                if not final and rate_limited and (result.status == "failed" or result.ats == "workday"):
+                    retry[index] = result
                     continue
+                if final and retry[index].status == "partial" and result.status in {"partial", "failed", "gone"}:
+                    previous = retry[index]
+                    jobs = {job.id: job for job in previous.jobs}
+                    jobs.update((job.id, job) for job in result.jobs)
+                    dates = (date for date in (previous.newest_posted_at, result.newest_posted_at) if date)
+                    reasons = dict.fromkeys(f"{previous.reason}; {result.reason}".split("; "))
+                    result = replace(result, status="partial", jobs=list(jobs.values()),
+                                     reason="; ".join(reasons), newest_posted_at=max(dates, default=None))
                 results[index] = result
                 if progress is not None:
                     progress(len(results), len(targets), result)
@@ -780,7 +858,7 @@ def refresh_boards(
     if retry:
         policy.recovery = True
         policy.host_slots.clear()
-        run_pass(retry, max(1, min(workers // 2, 4)), final=True)
+        run_pass(sorted(retry), max(1, min(workers // 2, 4)), final=True)
     return [results[index] for index in range(len(targets))]
 
 

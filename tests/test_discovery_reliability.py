@@ -1,6 +1,7 @@
 from collections import Counter
 from datetime import datetime
-from threading import Barrier, Lock
+import json
+from threading import Barrier, Event, Lock
 from time import sleep
 
 import httpx
@@ -131,22 +132,103 @@ def test_workday_budget_paces_listings_across_tenants(clock):
     started = []
 
     def handler(request):
-        started.append((clock(), request.method, request.url.host))
+        started.append((clock(), request.url.host))
         assert request.method == "POST"
         return httpx.Response(200, json=fixture("workday"))
 
-    targets = [board("workday", f"{tenant}/wd1/Careers") for tenant in ("first", "second")]
+    targets = [board("workday", f"tenant{i}/wd1/Careers") for i in range(7)]
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        results = sources.refresh_boards(client, targets, workers=1, workday_requests_per_second=4)
-    assert started == [
-        (0.0, "POST", "first.wd1.myworkdayjobs.com"),
-        (0.25, "POST", "second.wd1.myworkdayjobs.com"),
+        results = sources.refresh_boards(client, targets, workers=1)
+    assert [time for time, _ in started] == [0, 0, 0, 0, 0.5, 1, 1.5]
+    assert [host for _, host in started] == [f"tenant{i}.wd1.myworkdayjobs.com" for i in range(7)]
+    assert all(result.status == "complete" for result in results)
+
+
+def test_workday_retries_at_end_and_honors_longer_retry_after(clock):
+    attempts = []
+    counts = Counter()
+
+    def handler(request):
+        tenant = request.url.host.split(".")[0]
+        attempts.append((tenant, clock()))
+        counts[tenant] += 1
+        if tenant in {"limited", "busy"} and counts[tenant] == 1:
+            return httpx.Response(429, headers={"Retry-After": "25"} if tenant == "limited" else {})
+        return httpx.Response(200, json={"total": 0, "jobPostings": []})
+
+    targets = [board("workday", f"{tenant}/wd1/Careers") for tenant in ("limited", "healthy", "busy")]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        results = sources.refresh_boards(client, targets, workers=1)
+    assert attempts == [("limited", 0), ("healthy", 0), ("busy", 0), ("busy", 0), ("limited", 25)]
+    assert all(result.status == "complete" for result in results)
+
+
+def test_workday_pauses_on_two_consecutive_429s_while_other_ats_continues(monkeypatch):
+    now = [0]
+    pause_started = Event()
+    greenhouse_read = Event()
+    attempts = []
+    counts = Counter()
+
+    def advance(delay):
+        if delay == 60:
+            pause_started.set()
+            assert greenhouse_read.wait(timeout=2)
+        now[0] += delay
+
+    def handler(request):
+        tenant = request.url.host.split(".")[0]
+        if tenant == "boards-api":
+            assert pause_started.wait(timeout=2)
+            attempts.append((tenant, now[0]))
+            greenhouse_read.set()
+            return httpx.Response(200, json={"jobs": []})
+        attempts.append((tenant, now[0]))
+        counts[tenant] += 1
+        if tenant in {"first", "second"} and counts[tenant] == 1:
+            return httpx.Response(429)
+        return httpx.Response(200, json={"total": 0, "jobPostings": []})
+
+    monkeypatch.setattr(sources, "monotonic", lambda: now[0])
+    monkeypatch.setattr(sources, "sleep", advance)
+    targets = [board("workday", f"{tenant}/wd1/Careers") for tenant in ("first", "second", "third")]
+    targets.append(board("greenhouse"))
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        results = sources.refresh_boards(client, targets, workers=2)
+    assert attempts == [
+        ("first", 0), ("second", 0), ("boards-api", 0), ("third", 60), ("first", 60), ("second", 60),
     ]
-    assert [result.status for result in results] == ["complete", "complete"]
+    assert all(result.status == "complete" for result in results)
 
 
-@pytest.mark.parametrize(("provider", "limit"), [("greenhouse", 8), ("workday", 2)])
-def test_per_host_request_cap(provider, limit):
+def test_workday_retains_first_pages_when_end_of_run_retry_fails(clock):
+    attempts = []
+    postings = [
+        {"title": "Robotics Intern", "externalPath": f"/job/robotics-{index}"}
+        for index in range(20)
+    ]
+
+    def handler(request):
+        tenant = request.url.host.split(".")[0]
+        offset = json.loads(request.content)["offset"]
+        attempts.append((tenant, offset))
+        if attempts == [("limited", 0)]:
+            return httpx.Response(200, json={"total": 21, "jobPostings": postings})
+        if tenant == "limited":
+            return httpx.Response(503)
+        return httpx.Response(200, json={"total": 0, "jobPostings": []})
+
+    targets = [board("workday", f"{tenant}/wd1/Careers") for tenant in ("limited", "healthy")]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        limited, healthy = sources.refresh_boards(client, targets, workers=1)
+    assert attempts == [("limited", 0), ("limited", 20), ("healthy", 0), ("limited", 0)]
+    assert clock() == 0
+    assert healthy.status == "complete"
+    assert (limited.status, limited.reason, len(limited.jobs)) == ("partial", "HTTP 503", 20)
+
+
+@pytest.mark.parametrize(("provider", "limit"), [("greenhouse", 8), ("workday", 3)])
+def test_request_concurrency_cap(provider, limit):
     active = Counter()
     peak = Counter()
     lock = Lock()
@@ -155,22 +237,22 @@ def test_per_host_request_cap(provider, limit):
 
     def handler(request):
         nonlocal started
-        host = request.url.host
+        key = "workday" if provider == "workday" else request.url.host
         with lock:
             started += 1
             first_cohort = started <= limit
-            active[host] += 1
-            peak[host] = max(peak[host], active[host])
+            active[key] += 1
+            peak[key] = max(peak[key], active[key])
         if first_cohort:
             cohort.wait(timeout=2)
         sleep(0.02)
         with lock:
-            active[host] -= 1
+            active[key] -= 1
         payload = {"total": 0, "jobPostings": []} if provider == "workday" else {"jobs": []}
         return httpx.Response(200, json=payload)
 
     targets = [
-        board(provider, f"shared/wd1/Site{i}" if provider == "workday" else f"site{i}")
+        board(provider, f"tenant{i}/wd1/Site{i}" if provider == "workday" else f"site{i}")
         for i in range(limit + 4)
     ]
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:

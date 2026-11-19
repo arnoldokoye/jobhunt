@@ -95,7 +95,7 @@ PROFILE_SCHEMA = _object(
     resume=_object(source=TEXT, pdf=TEXT),
     preferences=_object(
         title_keywords=TEXT_LIST, role_families=TEXT_LIST, levels=TEXT_LIST, locations=TEXT_LIST,
-        locations_strict=BOOLEAN,
+        locations_strict=BOOLEAN, favorite_companies=TEXT_LIST,
     ),
     skills=TEXT_LIST,
     llm_review={"type": ["string", "null"], "enum": ["claude", "codex", None]},

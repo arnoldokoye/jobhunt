@@ -124,7 +124,10 @@ def create_server(app: JobHunt) -> FastMCP:
         refresh_hours: float = DEFAULT_REFRESH_HOURS,
         full: bool = False,
     ) -> dict[str, Any]:
-        """Discover public ATS postings. Reuse recent Workday searches unless full is true. jobhunt never submits."""
+        """Discover public ATS postings with Workday rotation.
+
+        A full Workday pass may be rate-limited. jobhunt never submits.
+        """
         return _wrap_external(
             app.find_jobs(search, ats=ats, limit_boards=limit_boards,
                           workers=workers, board_timeout=board_timeout, since_hours=since_hours,

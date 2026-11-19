@@ -8,6 +8,6 @@ standing_answers: {}
 never_fill:
   - reference
 resume: {}  # pdf and source paths, relative to the profile directory
-preferences: {}  # title_keywords, levels, locations, locations_strict
+preferences: {}  # title_keywords, levels, locations, locations_strict, favorite_companies
 skills: []
 llm_review: null

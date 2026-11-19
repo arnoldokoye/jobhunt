@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 from functools import partial
 import json
+import math
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ from unittest.mock import patch
 import httpx
 
 from jobhunt.service import JobHunt
-from jobhunt.sources import DEFAULT_WORKERS, load_boards, refresh_boards
+from jobhunt.sources import load_boards, refresh_boards
 
 
 def workday_response(request):
@@ -39,6 +40,8 @@ def workday_response(request):
 
 def benchmark():
     counts = Counter(board["ats"] for board in load_boards())
+    workday_slice = math.ceil(counts["workday"] / 4)
+    attempted = counts.total() - counts["workday"] + workday_slice
     boards = [
         {
             "ats": ats, "company": "Acme Robotics",
@@ -87,43 +90,48 @@ def benchmark():
             result = app.find_jobs("robotics", since_hours=48)
             elapsed = perf_counter() - started
             assert client.call_count == 1
-    assert len(result["jobs"]) == len(boards)
-    assert result["boards"]["filtered"] == len(boards)
+    assert result["workday_rotation_slice_size"] == workday_slice
+    assert len(result["jobs"]) == attempted
+    assert result["boards"]["filtered"] == attempted
     assert not result["issues"]
     assert requests["workday_get"] == 0
-    assert requests["workday_post"] == counts["workday"] * 2
-    print(f"{len(boards):,} boards, {len(result['jobs']):,} matches, "
+    assert requests["workday_post"] == workday_slice * 2
+    print(f"{attempted:,} boards, {len(result['jobs']):,} matches, "
           f"{requests.total():,} mocked requests in {elapsed:.2f} s (25 ms per request)")
 
 
 def live_benchmark():
-    boards = load_boards()
-    limits = httpx.Limits(max_connections=DEFAULT_WORKERS, max_keepalive_connections=DEFAULT_WORKERS)
-    started = perf_counter()
-    with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
-        refreshes = refresh_boards(client, boards, search="intern")
-    elapsed = perf_counter() - started
+    with TemporaryDirectory(prefix="jobhunt-bench-") as directory:
+        app = JobHunt(Path(directory))
+        app.init()
+        started = perf_counter()
+        result = app.find_jobs("intern")
+        elapsed = perf_counter() - started
 
-    counts = Counter((refresh.ats, refresh.status) for refresh in refreshes)
-    print(f"{len(refreshes):,} live boards searched for 'intern' in {elapsed:.2f} s")
-    for ats in sorted({board["ats"] for board in boards}):
-        ok = counts[ats, "complete"] + counts[ats, "filtered"]
-        failed = counts[ats, "failed"] + counts[ats, "gone"]
-        print(f"{ats}: {ok:,} ok, {counts[ats, 'partial']:,} partial, {failed:,} failed")
+    counts = result["per_ats"]
+    attempted = sum(sum(outcomes.values()) for outcomes in counts.values())
+    failures = sum(outcomes["failed"] for outcomes in counts.values())
+    failure_pct = 100 * failures / attempted if attempted else 0
+    print(f"{attempted:,} live boards searched for 'intern' in {elapsed:.2f} s")
+    print(f"Workday rotation slice: {result['workday_rotation_slice_size']:,} boards")
+    for ats, outcomes in sorted(counts.items()):
+        print(f"{ats}: {outcomes['ok']:,} ok, {outcomes['partial']:,} partial, {outcomes['failed']:,} failed")
+    print(f"Board failures: {failures:,}/{attempted:,} ({failure_pct:.2f}%)")
 
     rate_issues = Counter(
-        refresh.status for refresh in refreshes
-        if {"HTTP 429", "HTTP 503"}.intersection((refresh.reason or "").split("; "))
+        issue["status"] for issue in result["issues"]
+        if {"HTTP 429", "HTTP 503"}.intersection((issue["reason"] or "").split("; "))
     )
     rate_failures = rate_issues["failed"]
-    rate_pct = 100 * rate_failures / len(refreshes) if refreshes else 0
-    print(f"Rate-limit failures (HTTP 429/503): {rate_failures:,}/{len(refreshes):,} ({rate_pct:.2f}%), "
+    rate_pct = 100 * rate_failures / attempted if attempted else 0
+    print(f"Rate-limit failures (HTTP 429/503): {rate_failures:,}/{attempted:,} ({rate_pct:.2f}%), "
           f"plus {rate_issues['partial']:,} partial boards")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--live", action="store_true", help="Read the full packaged public catalog")
+    parser.add_argument("--live", action="store_true",
+                        help="Benchmark one default find run when other scanners are idle")
     args = parser.parse_args(argv)
     if args.live:
         if os.environ.get("CI"):

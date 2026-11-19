@@ -128,13 +128,17 @@ Use `source .venv/bin/activate` if you prefer invoking `jobhunt` directly. The g
 
 The answer planner accepts a JSON array of fields with `label`, `type`, optional `group_label`, `help_text`, `role`, `field_id`, and `options` entries with `id`, `text`, and `disabled`. Filled choices cite one enabled option ID. GPA, essays, signatures, attestations and consent stay with you.
 
-The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Discovery uses one pooled HTTP client with up to eight workers and at most two simultaneous requests to any Workday host. Workday also has a catalog-wide budget of 20 requests per second. The default board deadline is 60 seconds for Lever and 15 seconds for other ATSs. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers, favorite: true}` under the `boards` key.
+The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. `find` refreshes every eligible Greenhouse, Lever and Ashby board and rotates through one quarter of eligible Workday boards, rounded up. Boards with no successful scan go first, followed by the oldest successes. Add company names or Workday tenant IDs to `preferences.favorite_companies` in `profile.yaml` to include matching Workday boards on every run. Matching ignores case and surrounding whitespace. Use `find --full` to scan all eligible Workday boards. A full pass may be rate-limited.
 
-Discovery records boards whose initial listings return HTTP 404 locally and skips them on later runs. Use `jobhunt boards --gone` to see their identifiers when pruning a custom catalog.
+Discovery uses one pooled HTTP client with up to eight workers. All Workday tenants share a token bucket of two requests per second with a burst of four and up to three requests in flight. Discovery honors `Retry-After`. Two consecutive Workday HTTP 429 responses pause Workday for 60 seconds while other ATSs continue. Workday boards that hit a rate limit get one retry at the end of the run. The default board deadline is 60 seconds for Lever and 15 seconds for other ATSs. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers, favorite: true}` under the `boards` key.
+
+Discovery records boards whose initial listings return HTTP 404 locally and skips them on later runs. Workday boards on the profile's favorites list remain eligible. Use `jobhunt boards --gone` to see recorded 404s when pruning a custom catalog.
 
 `find --search "robotics intern" --since-hours 48` sends the search to Workday on every page and keeps listings in the age window, including overlapping day labels and unknown dates. Workday reads up to two pages of 20 per search, or five for boards marked `favorite: true`. A profile targeting `new grad` adds a second Workday search. Details load when a person opens a posting, ranks with LLM review, tailors a resume, or fills an application. Other ATSs still filter titles locally. Only complete unfiltered refreshes retire missing postings from the active queue. Ledger history persists.
 
-Workday records the last successful scan and newest observed posting date for each board and search scope. The same search reuses its saved results for six hours by default. Use `--refresh-hours N` to change this window, `--refresh-hours 0` to disable it, or `--full` to refresh eligible boards this time. These options also apply to `find_jobs` in MCP.
+Workday records the last successful scan and newest observed posting date for each board and search scope. Set `--refresh-hours N` to opt in to reusing matching searches from the last N hours. Profile favorites and `--full` always refresh. These options also apply to `find_jobs` in MCP.
+
+`find` reports ok, partial and failed board counts for each ATS and how many catalog Workday boards succeeded in the last 24 hours. `jobhunt boards --coverage` shows the latest run's counts and recalculates the rolling coverage locally. Append `--boards PATH` to calculate coverage for a custom catalog.
 
 `jobhunt queue` shows up to 50 entries and prints the full count. Use `jobhunt queue --limit N` to change how many entries it displays.
 
@@ -142,7 +146,7 @@ Ranking puts AI-directed text in `warnings`. When a posting has a known location
 
 ### Discovery benchmark
 
-Run `.venv/bin/python scripts/benchmark_discovery.py` for the synthetic offline benchmark. To measure the full public catalog with the search `intern`, explicitly run `.venv/bin/python scripts/benchmark_discovery.py --live` outside CI. The live benchmark reports elapsed time and ok, partial, and failed board counts for each ATS. The target is under 10 minutes with fewer than 2% of catalog boards failing with HTTP 429 or 503 after retries. Partial boards that hit either code are reported separately.
+Run `.venv/bin/python scripts/benchmark_discovery.py` for the synthetic offline benchmark. To measure one default `intern` run against public boards, opt in with `.venv/bin/python scripts/benchmark_discovery.py --live` outside CI when no other scanner may be running. It reports elapsed time, Workday rotation slice size, and ok, partial and failed board counts for each ATS. The live target is under five minutes with fewer than 5% of attempted boards failing.
 
 ## Tailor a resume
 
