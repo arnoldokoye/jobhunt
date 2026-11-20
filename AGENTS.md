@@ -12,7 +12,7 @@
 2. Open a new tab with the `chrome` extension backend (`@Chrome`) to use the person's existing Chrome sign-ins. The in-app browser uses a separate profile. Verify the current ATS destination with `check_destination` and repeat the check after redirects.
 3. Evaluate the returned guard and require `active: true` and the banner. Use `jobhunt fill` or `fill_form` if the extension cannot run the guard.
 4. Read visible, enabled fields and options. Fill only items marked `filled` by `plan_answers`, using only profile and résumé facts.
-5. Use the browser extension's file-upload tool at the verified résumé input with the returned PDF path. If the upload tool is unavailable, give the person the exact path.
+5. Use the browser extension's file-upload tool at the verified résumé input with the returned PDF path. If it cannot read that path, copy the PDF into your session's file area and upload the copy. If the upload tool is unavailable, give the person the exact path.
 6. Recheck the destination and re-run the guard after every navigation or step change.
 7. List `ASK_USER` fields and reasons and hand back the tab before the final action.
 

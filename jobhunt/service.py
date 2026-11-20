@@ -574,6 +574,7 @@ class JobHunt:
                 "Read enabled, visible fields and options, then call plan_answers.",
                 "Fill only items marked filled.",
                 "Upload the PDF at the verified resume input using the extension's file-upload tool. "
+                "If the tool cannot read that path, copy the PDF into your session's file area and upload the copy. "
                 "If unavailable, give the person the exact PDF path.",
                 "Recheck the destination and re-run the guard after every navigation or step change.",
                 "List ASK_USER items with reasons and hand over before the final action.",
