@@ -556,22 +556,27 @@ class JobHunt:
             destination = self.check_destination(job_id, url)
             if destination["status"] != "verified":
                 return {"reason": destination["reason"]}
-            source = self.get_job(job_id, details=False)["source"]
+            posting = self.get_job(job_id, details=False)
         except ValueError as exc:
             return {"reason": str(exc)}
-        if ats is not None and ats != source:
+        if ats is not None and ats != posting["source"]:
             return {"reason": "The requested ATS does not match the selected posting."}
         profile = self.profile()
         path = self._resume_pdf(profile)
         return {
             **destination,
-            "guard_script": get_page_guard_script(source),
+            "guard_script": get_page_guard_script(posting["source"]),
             "resume_pdf_path": str(path) if path else None,
             "profile_gaps": self.application_gaps(profile),
+            "how_heard": plan_answers(
+                [{"label": "How did you hear about us?", "type": "text"}], profile, posting=posting,
+            )[0],
             "steps": [
                 "Open a new tab in the Chrome extension and verify the current destination.",
                 "Run the guard and require active: true and the banner.",
-                "Read enabled, visible fields and options, then call plan_answers.",
+                "Read enabled, visible fields and options, then call plan_answers with the job ID. "
+                "If the how-heard field appears as text but opens a menu, read its choices "
+                "and replan it as a dropdown before selecting.",
                 "Fill only items marked filled.",
                 "Upload the PDF at the verified resume input using the extension's file-upload tool. "
                 "If the tool cannot read that path, copy the PDF into your session's file area and upload the copy. "
@@ -582,8 +587,8 @@ class JobHunt:
         }
 
     def plan_answers(self, fields, job_id=None):
-        employer = self.get_job(job_id, details=False)["company"] if job_id is not None else None
-        return plan_answers(fields, self.profile(), employer=employer)
+        posting = self.get_job(job_id, details=False) if job_id is not None else None
+        return plan_answers(fields, self.profile(), posting=posting)
 
     def log_applied(self, job_id, confirmed, at=None):
         return self.database().log_applied(job_id, confirmed, at)

@@ -1,6 +1,7 @@
 source: https://jobs.lever.co/achievers/0e61d23f-5b1a-42b8-a385-fc3da0e5eeb5/apply
 captured: '2026-11-18'
 ats: lever
+company: Achievers
 fields:
 - page: 0
   selector: '[data-fixture-field="0"]'
@@ -45,7 +46,7 @@ fields:
 - page: 0
   selector: '[data-fixture-field="13"]'
   label: cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field3]
-  expected: ASK_USER
+  expected: Achievers Career Page
 - page: 0
   selector: input[type="radio"][name="cards[6f57c826-81ca-4502-8a5a-f26ecbc64f89][field4]"]
   label: Radio question

@@ -1,6 +1,7 @@
 source: https://job-boards.greenhouse.io/hudl/jobs/8354650
 captured: '2026-11-18'
 ats: greenhouse
+company: Hudl
 fields:
 - page: 0
   selector: '[data-fixture-field="0"]'
@@ -66,7 +67,7 @@ fields:
 - page: 0
   selector: '[data-fixture-field="21"]'
   label: How did you initially hear about this job?*
-  expected: ASK_USER
+  expected: Hudl.com careers page
 - page: 0
   selector: '[data-fixture-field="23"]'
   label: If you indicated a Hudl employee, Hudl event, or other, please share more details.

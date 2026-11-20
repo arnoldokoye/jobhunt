@@ -43,6 +43,91 @@ def offered(*labels):
 
 
 @pytest.mark.parametrize(
+    ("source", "company", "options", "expected", "ats"),
+    [
+        ("ashby", "Invented Tools", ["Careers Page", "LinkedIn", "Referral", "Other"], "Careers Page", "Ashby"),
+        ("greenhouse", "Invented Tools", ["Job Board", "Company Website", "Employee Referral"],
+         "Company Website", "Greenhouse"),
+        ("workday", "Patreon", ["Company Website", "Patreon Careers Website", "Indeed", "Other"],
+         "Patreon Careers Website", "Workday"),
+        ("lever", "Invented Tools", ["Job board", "Friend", "Event"], "Job board", "Lever"),
+        ("smartrecruiters", "Invented Tools", ["Other", "Online", "LinkedIn"], "Online", "SmartRecruiters"),
+        ("ashby", "Invented Tools", ["Referral", "Career Fair"], None, "Ashby"),
+        ("ashby", "Invented Tools", ["Employee", "Recruiter", "Handshake", "University", "Social media",
+                                    "Indeed", "LinkedIn", "Glassdoor", "Agency", "Jordan Rivera"], None, "Ashby"),
+    ],
+)
+def test_how_heard_uses_posting_options(profile, source, company, options, expected, ats):
+    field = {"label": "How did you hear about this role?*", "type": "select", "options": offered(*options)}
+    posting = {"source": source, "company": company, "url": "https://example.test/role"}
+    result, = plan_answers([field], profile, posting=posting)
+    if expected is None:
+        assert result["status"] == "ASK_USER"
+        assert result["options"] == options
+    else:
+        assert result["answer"] == expected
+        assert result["option_id"] == field["options"][options.index(expected)]["id"]
+        assert result["source_field"] == "posting.source"
+        assert result["reason"] == f"found through jobhunt on {company}'s {ats} careers board"
+
+
+def test_how_heard_free_text_override_and_opt_out(profile):
+    field = {"label": "How did you hear about us?", "type": "text"}
+    posting = {"source": "ashby", "company": "Invented Tools", "url": "https://example.test/role"}
+    assert plan_answers([field], profile)[0]["status"] == "ASK_USER"
+    assert plan_answers([field], profile, posting=posting)[0]["answer"] == "Company careers page"
+
+    profile["standing_answers"]["how_heard_from_source"] = False
+    assert plan_answers([field], profile, posting=posting)[0]["status"] == "ASK_USER"
+    profile["standing_answers"]["how_heard"] = "Company website"
+    for context in ({}, {"posting": posting}):
+        result, = plan_answers([field], profile, **context)
+        assert result["answer"] == "Company website"
+        assert result["source_field"] == "standing_answers.how_heard"
+    profile["standing_answers"]["how_heard_from_source"] = True
+    dropdown = {**field, "type": "select", "options": offered("Careers Page", "Company website")}
+    assert plan_answers([dropdown], profile, posting=posting)[0]["answer"] == "Company website"
+
+
+@pytest.mark.parametrize(
+    ("source", "url", "labels", "expected"),
+    [
+        ("linkedin", "https://example.test/role", ["LinkedIn", "Job board"], "Job board"),
+        ("linkedin", "https://example.test/role", ["LinkedIn", "Other"], "LinkedIn"),
+        ("job_board", "https://www.linkedin.com/jobs/view/123", ["LinkedIn", "Other"], "LinkedIn"),
+        ("job_board", "https://linkedin.com.example.test/role", ["LinkedIn", "Other"], "Other"),
+        ("ashby", "https://www.linkedin.com/jobs/view/123", ["LinkedIn", "Other"], "Other"),
+    ],
+)
+def test_how_heard_aggregator_preferences(profile, source, url, labels, expected):
+    field = {"label": "How did you hear about us?", "type": "select", "options": offered(*labels)}
+    posting = {"source": source, "company": "Invented Tools", "url": url}
+    assert plan_answers([field], profile, posting=posting)[0]["answer"] == expected
+
+
+def test_how_heard_respects_option_identity_and_ambiguity(profile):
+    posting = {"source": "ashby", "company": "Invented Tools", "url": "https://example.test/role"}
+    field = {"label": "How did you hear about us?", "type": "select"}
+    options = offered("Careers Page", "careers page", "Job board")
+    assert plan_answers([{**field, "options": options}], profile, posting=posting)[0]["status"] == "ASK_USER"
+    options[0]["disabled"] = True
+    assert plan_answers([{**field, "options": options}], profile, posting=posting)[0]["option_id"] == "option-1"
+    labels = ["Careers Page", "Other"]
+    result, = plan_answers([{**field, "options": labels}], profile, posting=posting)
+    assert result["status"] == "ASK_USER"
+    assert result["options"] == labels
+
+
+def test_how_heard_exact_label_keeps_essay_help_restricted(profile):
+    posting = {"source": "lever", "company": "Invented Tools", "url": "https://example.test/role"}
+    field = {"label": "Please tell us how you heard about this opportunity.", "type": "select",
+             "options": offered("Invented Tools Website", "Other")}
+    assert plan_answers([field], profile, posting=posting)[0]["answer"] == "Invented Tools Website"
+    field["help_text"] = "Describe your experience."
+    assert plan_answers([field], profile, posting=posting)[0]["status"] == "ASK_USER"
+
+
+@pytest.mark.parametrize(
     ("label", "field_type", "options", "answer", "source"),
     [
         ("Full name *", "text", [], "Jordan Rivera", "identity.name"),

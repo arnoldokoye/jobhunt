@@ -3,11 +3,24 @@
 from collections.abc import Mapping
 import re
 import unicodedata
+from urllib.parse import urlsplit
 
 from jobhunt.sources import plain_text
 from jobhunt.untrusted import clean_text, is_suspicious
 
 _SMS_CONSENT = "standing_answers.sms_consent"
+_HOW_HEARD = "standing_answers.how_heard"
+HOW_HEARD_POSTING_SOURCE = "posting.source"
+_ATS_BOARDS = {
+    "ashby": "Ashby", "greenhouse": "Greenhouse", "lever": "Lever",
+    "smartrecruiters": "SmartRecruiters", "workday": "Workday",
+}
+_JOB_BOARD_OPTIONS = ("job board", "online job board", "job posting")
+_ONLINE_OPTIONS = ("internet", "online", "web search", "other")
+_CAREERS_OPTIONS = (
+    "company website", "company careers page", "careers page", "career page", "career site", "website",
+)
+_AGGREGATOR_OPTIONS = {"job_board": (), "indeed": (), "glassdoor": (), "linkedin": ("linkedin",)}
 
 # Match entire labels. A phrase within a longer question may change the meaning.
 _LABELS = {
@@ -59,8 +72,9 @@ _LABELS = {
         r"relocation|(?:are|would) you (?:be )?(?:willing|open) to relocat(?:e|ion)"
         r"(?: for this (?:role|job|position|opportunity))?"
     ),
-    "standing_answers.how_heard": (
-        r"how did you hear about (?:us|this (?:role|job|position|opening|opportunity))"
+    _HOW_HEARD: (
+        r"(?:how did you (?:(?:initially|first) )?hear|where did you (?:first )?hear|"
+        r"please tell us how you heard) about (?:us|this (?:role|job|position|opening|opportunity))"
     ),
     _SMS_CONSENT: (
         r"(?:application )?sms consent|"
@@ -113,6 +127,10 @@ _ATTESTATION_PATTERN = (
     r"background check|drug test|criminal (?:record|conviction)|debar(?:red|ment)|"
     r"under penalty|swear|confirm that (?:you|i))\b"
 )
+_ESSAY_PATTERN = (
+    r"\b(?:essay|cover letter|(?:tell|describe|explain|provide) (?:us|why|how|your)|"
+    r"why (?:are|do|did|should|would)|(?:word|character) limit)\b"
+)
 _RESTRICTED = (
     (
         r"\b(?:password|passcode|pin|captcha|(?:otp|mfa|2fa)|one[ -]time (?:code|password)|"
@@ -130,11 +148,7 @@ _RESTRICTED = (
         _ATTESTATION_PATTERN,
         "Attestation, legal terms, or consent requires the user.",
     ),
-    (
-        r"\b(?:essay|cover letter|(?:tell|describe|explain|provide) (?:us|why|how|your)|"
-        r"why (?:are|do|did|should|would)|(?:word|character) limit)\b",
-        "An essay or open-ended question requires a user answer.",
-    ),
+    (_ESSAY_PATTERN, "An essay or open-ended question requires a user answer."),
 )
 _CHOICES = {"select", "select-one", "dropdown", "radio", "combobox", "checkbox"}
 _TEXT_TYPES = {"text", "input", "email", "tel", "phone", "url", "search", "number", "date", "month"}
@@ -338,6 +352,52 @@ def _filled(label, answer, source, option_id=None):
     return result
 
 
+def _posting_how_heard(label, field_type, options, posting):
+    source = posting["source"].casefold()
+    company = _visible(posting["company"])
+    ats = _ATS_BOARDS.get(source)
+    if ats:
+        answer = "Company careers page"
+        reason = f"found through jobhunt on {company}'s {ats} careers board"
+        preferences = (*_CAREERS_OPTIONS, *_JOB_BOARD_OPTIONS, *_ONLINE_OPTIONS)
+        company_careers = re.compile(
+            rf"{re.escape(_normalized(company))}(?:\.com)?(?:'s)? "
+            r"(?:careers?(?: page| website| site)?|website|site|jobs? page)"
+        )
+    else:
+        try:
+            host = urlsplit(posting["url"]).hostname or ""
+        except ValueError:
+            host = ""
+        linkedin = host == "linkedin.com" or host.endswith(".linkedin.com")
+        if source not in _AGGREGATOR_OPTIONS and not linkedin:
+            return None
+        named_options = ("linkedin",) if linkedin else _AGGREGATOR_OPTIONS[source]
+        answer = "Job board"
+        reason = f"found through jobhunt on {'LinkedIn' if named_options else 'a job board'}"
+        preferences = (*_JOB_BOARD_OPTIONS, *named_options, *_ONLINE_OPTIONS)
+        company_careers = None
+
+    if field_type not in _CHOICES:
+        return {**_filled(label, answer, HOW_HEARD_POSTING_SOURCE), "reason": reason}
+    ranked = []
+    for option in options:
+        text = _normalized(option["text"])
+        if option["disabled"]:
+            continue
+        if company_careers and company_careers.fullmatch(text):
+            ranked.append((-1, option))
+        elif text in preferences:
+            ranked.append((preferences.index(text), option))
+    if ranked:
+        best = min(rank for rank, _ in ranked)
+        matches = [option for rank, option in ranked if rank == best]
+        if len(matches) == 1:
+            option = matches[0]
+            return {**_filled(label, option["text"], HOW_HEARD_POSTING_SOURCE, option["id"]), "reason": reason}
+    return _ask(label, "No unambiguous enabled option matches where jobhunt found the posting.")
+
+
 def _visible(text):
     # Browser snapshots should send visible strings, but can contain serialized elements.
     if re.search(r"<[a-z][^>]*>|<!--", text, re.I):
@@ -401,7 +461,7 @@ def _field_fact(label, group, help_text, profile, employer):
     if key in {"links.website", "links.portfolio"} and not value:
         alternate = "portfolio" if field == "website" else "website"
         return key, values.get(alternate), f"links.{alternate}"
-    if key in {"standing_answers.salary_text", "standing_answers.how_heard"} and not isinstance(value, str):
+    if key in {"standing_answers.salary_text", _HOW_HEARD} and not isinstance(value, str):
         value = None
     if key in {_SMS_CONSENT, "standing_answers.on_site_or_hybrid", "standing_answers.relocation"} and type(value) is not bool:
         value = None
@@ -432,7 +492,7 @@ def _plan_checkbox(label, field_id, options, profile, employer, *, sms_question)
     return _filled(label, answer, source, option["id"])
 
 
-def _plan_field(field, profile, never_fill, employer):
+def _plan_field(field, profile, never_fill, employer, posting):
     if not isinstance(field, Mapping) or not isinstance(field.get("label"), str):
         return _ask("", "The field needs a text label.")
     raw_context = [field[name] if field.get(name) is not None else "" for name in ("label", "group_label", "help_text")]
@@ -452,7 +512,8 @@ def _plan_field(field, profile, never_fill, employer):
         return _ask(label, "Matches a never_fill pattern.")
     if field_type in _MULTI_LINE or len(label.splitlines()) > 1:
         return _ask(label, "Multiline fields require a user answer.")
-    sms_question = _question_key(_question(label)) == _SMS_CONSENT
+    label_key = _question_key(_question(label))
+    sms_question = label_key == _SMS_CONSENT
     for pattern, reason in _RESTRICTED:
         # A saved SMS preference applies only to the narrow question it names.
         # Attestations in surrounding copy still require the user.
@@ -461,6 +522,8 @@ def _plan_field(field, profile, never_fill, employer):
             restricted_context = "\n".join(
                 text for text in (group, help_text) if _question_key(_question(text)) != _SMS_CONSENT
             )
+        elif label_key == _HOW_HEARD and pattern == _ESSAY_PATTERN:
+            restricted_context = "\n".join((group, help_text))
         if re.search(pattern, _normalized(restricted_context)):
             return _ask(label, reason)
     if field_type not in _TEXT_TYPES | _CHOICES:
@@ -477,6 +540,16 @@ def _plan_field(field, profile, never_fill, employer):
         return _ask(label, "The field type does not match the profile fact.")
     if source is None:
         return _ask(label, "The work authorization question needs one explicit country.")
+    if (
+        key == _HOW_HEARD and not value and posting is not None
+        and profile.get("standing_answers", {}).get("how_heard_from_source", True)
+        and (field_type in _CHOICES or (field_type in {"text", "input", "search"} and not raw_options))
+    ):
+        derived = _posting_how_heard(label, field_type, options, posting)
+        if derived is not None:
+            if derived["status"] == "ASK_USER":
+                derived["options"] = [_visible(text) for text in raw_options]
+            return derived
     if value is None or value == "":
         return _ask(label, "The matching profile field has no standing answer.")
     if key in {"education.start", "education.end"}:
@@ -503,7 +576,7 @@ def _plan_field(field, profile, never_fill, employer):
     return _filled(label, answer, source)
 
 
-def plan_answers(fields, profile, *, employer=None):
+def plan_answers(fields, profile, *, employer=None, posting=None):
     """Return one proposed answer or ASK_USER record per untrusted form field."""
     if not isinstance(fields, list):
         raise ValueError("Form fields must be a JSON list.")
@@ -511,9 +584,11 @@ def plan_answers(fields, profile, *, employer=None):
         never_fill = [re.compile(pattern, re.IGNORECASE) for pattern in profile.get("never_fill", [])]
     except (TypeError, re.error) as exc:
         raise ValueError("Profile never_fill patterns must be regular expressions.") from exc
+    if posting is not None and employer is None:
+        employer = posting["company"]
     results = []
     for field in fields:
-        result = _plan_field(field, profile, never_fill, employer)
+        result = _plan_field(field, profile, never_fill, employer, posting)
         field_id = field.get("field_id") if isinstance(field, Mapping) else None
         if field_id is not None:
             if not isinstance(field_id, str) or not field_id.strip() or field_id != clean_text(field_id):

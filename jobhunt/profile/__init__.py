@@ -88,6 +88,7 @@ PROFILE_SCHEMA = _object(
         on_site_or_hybrid=BOOLEAN,
         relocation=BOOLEAN,
         how_heard=TEXT,
+        how_heard_from_source=BOOLEAN,
         sms_consent=BOOLEAN,
         salary={"type": ["number", "string"], "minLength": 1, "minimum": 0},
         salary_text=TEXT,

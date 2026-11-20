@@ -113,7 +113,7 @@ fields:
 - page: 0
   selector: '[data-fixture-field="30"]'
   label: How did you hear about this role?*
-  expected: ASK_USER
+  expected: Career Site
   frame: iframe[title="Application"]
 - page: 0
   selector: '[data-fixture-field="32"]'

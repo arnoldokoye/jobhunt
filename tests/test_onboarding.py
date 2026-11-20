@@ -39,7 +39,7 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
         "work_authorization.US.needs_sponsorship": "no",
         "standing_answers.on_site_or_hybrid": "yes",
         "standing_answers.relocation": "no",
-        "standing_answers.how_heard": "Company website",
+        "standing_answers.how_heard": "YES",
     }
 
     async def check():
@@ -80,6 +80,11 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                         retry = await call("setup_profile", action="answer", field=field, answer="invalid")
                         assert retry["field"] == field
                         assert "email" in retry["fix"]
+                    if field == "standing_answers.how_heard":
+                        assert step["question"] == (
+                            "For 'How did you hear about us?', answer from where jobhunt found the posting "
+                            "(usually the company's careers page)? Say yes, or type a fixed answer."
+                        )
                     step = await call("setup_profile", action="answer", field=field,
                                       answer=answers.get(field, "skip"))
                 assert {"education.gpa", "eeo.gender", "eeo.disability_status"} <= set(visited)
@@ -105,7 +110,7 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                 assert profile["skills"] == ["Robotics", "Python"]
                 assert profile["work_authorization"]["US"] == {"authorized": True, "needs_sponsorship": False}
                 assert profile["standing_answers"] == {
-                    "on_site_or_hybrid": True, "relocation": False, "how_heard": "Company website",
+                    "on_site_or_hybrid": True, "relocation": False, "how_heard_from_source": True,
                 }
                 assert profile["links"] == {key.split(".")[1]: value for key, value in answers.items()
                                             if key.startswith("links.")}
@@ -241,6 +246,10 @@ def test_setup_resumes_single_field_edit(tmp_path):
     assert app.profile()["standing_answers"]["how_heard"] == "Company website"
     assert wizard.run("save", None, None)["status"] == "saved"
     assert app.profile()["standing_answers"] == {"how_heard": "Job board", "relocation": False}
+    assert wizard.run("edit", field, None)["current_value"] == "Job board"
+    assert wizard.answer(field, "yes")["value"] is True
+    assert wizard.run("save", None, None)["status"] == "saved"
+    assert app.profile()["standing_answers"] == {"how_heard_from_source": True, "relocation": False}
 
 
 def test_link_edit_suggests_only_the_requested_missing_imported_link(tmp_path):

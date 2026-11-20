@@ -16,6 +16,7 @@ from jobhunt.tailor.source import BULLET
 from jobhunt.untrusted import wrap_text
 
 
+_HOW_HEARD = "standing_answers.how_heard"
 APPLICATION_QUESTIONS = (
     ("links.linkedin", "What is your LinkedIn profile URL?"),
     ("links.github", "What is your GitHub profile URL?"),
@@ -24,7 +25,8 @@ APPLICATION_QUESTIONS = (
     ("work_authorization.US.needs_sponsorship", "Will you need employment sponsorship now or in the future? (yes/no)"),
     ("standing_answers.on_site_or_hybrid", "Are you willing to work on site or in a hybrid schedule? (yes/no)"),
     ("standing_answers.relocation", "Are you open to relocation? (yes/no)"),
-    ("standing_answers.how_heard", "What default answer should forms use for 'How did you hear about us?'"),
+    (_HOW_HEARD, "For 'How did you hear about us?', answer from where jobhunt found the posting "
+                 "(usually the company's careers page)? Say yes, or type a fixed answer."),
     ("standing_answers.sms_consent", "Do you agree to receive text messages about your application? (yes/no)"),
 )
 
@@ -112,11 +114,16 @@ def _value_at(profile, field):
             break
     if value is None and field == "links.website":
         return profile.get("links", {}).get("portfolio")
+    if value is None and field == _HOW_HEARD and "standing_answers" in profile:
+        return profile["standing_answers"].get("how_heard_from_source", True)
     return value
 
 
 def missing_application_fields(profile, *, has_pdf):
-    missing = [field for field, _ in APPLICATION_QUESTIONS if _value_at(profile, field) is None]
+    missing = [
+        field for field, _ in APPLICATION_QUESTIONS
+        if (value := _value_at(profile, field)) is None or (field == _HOW_HEARD and value is False)
+    ]
     if not has_pdf:
         missing.append("resume.pdf")
     return missing
@@ -383,6 +390,10 @@ class ProfileSetup:
                     preview = self._import(draft, preview, confirm=True)
                 else:
                     preview = None
+            elif field == _HOW_HEARD and choice == "yes":
+                standing = draft.setdefault("standing_answers", {})
+                standing.pop("how_heard", None)
+                standing["how_heard_from_source"] = True
             elif choice != "skip" and not (field == "skills" and choice == "keep"):
                 value = _parse_answer(field, value)
                 *sections, key = field.split(".")

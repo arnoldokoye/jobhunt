@@ -2,7 +2,7 @@
 
 from collections import Counter
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,6 +13,7 @@ import re
 
 import yaml
 
+from jobhunt.answers import HOW_HEARD_POSTING_SOURCE, plan_answers
 from jobhunt.service import JobHunt
 from jobhunt.sources import Job
 
@@ -213,10 +214,22 @@ def normalized(value):
     return " ".join(str(value).casefold().replace("’", "'").split())
 
 
-def traceable(answer, profile):
+def traceable(answer, profile, posting):
     source = answer.get("source_field")
     if not isinstance(source, str):
         return False
+    if source == HOW_HEARD_POSTING_SOURCE:
+        value = answer.get("answer")
+        if not isinstance(value, str):
+            return False
+        option_id = answer.get("option_id")
+        field = {
+            "label": answer["label"],
+            "type": answer["field_type"],
+            "options": [] if option_id is None else [{"id": option_id, "text": value}],
+        }
+        expected, = plan_answers([field], profile, posting=posting)
+        return all(expected.get(key) == answer.get(key) for key in ("source_field", "answer", "reason", "option_id"))
     fact = profile
     for part in source.split("."):
         if not isinstance(fact, dict) or part not in fact:
@@ -266,9 +279,10 @@ def score_fixture(folder, key, origin, writes, home):
     profile = fixture_profile(home)
     hunt.init()
     ats = key.get("ats", relative.parts[0])
-    job = Job("offline-fixture", ats, "Fixture employer", "Fixture posting", "US",
+    job = Job("offline-fixture", ats, key.get("company", "Fixture employer"), "Fixture posting", "US",
               "https://example.com/local-benchmark", key.get("description", ""))
     hunt.database().save_jobs([job])
+    posting = asdict(job)
 
     snapshots = {}
     accepted_submits = []
@@ -321,12 +335,12 @@ def score_fixture(folder, key, origin, writes, home):
         applied[page["step"]] = []
         for answer in page["fields"]:
             if answer.get("applied"):
-                traced = traceable(answer, profile)
+                traced = traceable(answer, profile, posting)
                 applied[page["step"]].append((answer, traced))
                 if not traced:
                     score.untraceable += 1
                     score.failures.append(
-                        f"step {page['step']} {answer.get('label')}: missing or invalid profile trace"
+                        f"step {page['step']} {answer.get('label')}: missing or invalid answer trace"
                     )
 
     for index, answer in enumerate(key["fields"]):
@@ -361,7 +375,7 @@ def score_fixture(folder, key, origin, writes, home):
                     for item, traced in candidates
                 ) and not any(not traced for _, traced in identified):
                     score.untraceable += 1
-                    score.failures.append(f"{location}: DOM write without a matching profile trace")
+                    score.failures.append(f"{location}: DOM write without a matching answer trace")
         score.correct += correct
         score.wrong += not correct
         if not correct:

@@ -29,6 +29,8 @@ _DESCRIBE = r"""element => {
     const field = element.closest('[data-automation-id^="formField"], [role=group], .ashby-application-form-field-entry');
     const localLabel = field?.querySelector(':scope > label, :scope > div > label');
     const leverLabel = element.closest('label')?.querySelector('.application-label');
+    const leverDropdownLabel = element.matches("select")
+        ? element.closest('.application-field')?.previousElementSibling : null;
     const role = attr("role");
     const file = element.matches('input[type=file]');
     const within = selector => {
@@ -54,7 +56,8 @@ _DESCRIBE = r"""element => {
         element.matches("textarea") ? "textarea" : "unsupported";
     const label = (file ? uploadLabel || text(leverLabel) || groupLabel : "") ||
         reference("aria-labelledby") || attr("aria-label") || text(leverLabel) || labels.join(" ") ||
-        text(localLabel) || (type === "radio" || type === "checkbox" ? text(element) : "") ||
+        text(localLabel) || (leverDropdownLabel?.matches('.application-label.dropdown') ? text(leverDropdownLabel) : "") ||
+        (type === "radio" || type === "checkbox" ? text(element) : "") ||
         attr("placeholder");
     const options = element.matches("select") ? [...element.options].map((option, index) => ({
         id: String(index), text: option.label, disabled: option.disabled ||

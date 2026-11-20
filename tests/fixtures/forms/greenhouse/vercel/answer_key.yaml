@@ -76,7 +76,7 @@ fields:
 - page: 0
   selector: '[data-fixture-field="23"]'
   label: Where did you first hear about this role?*
-  expected: ASK_USER
+  expected: Other
 - page: 0
   selector: '[data-fixture-field="25"]'
   label: By submitting my application, I acknowledge that I have read and understand Vercel’s Job Applicant Privacy Notice

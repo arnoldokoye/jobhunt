@@ -1,6 +1,7 @@
 source: https://jobs.lever.co/palantir/ab7e3425-81d5-4705-a7b5-cd60c8a45cdb/apply
 captured: '2026-11-18'
 ats: lever
+company: Palantir
 fields:
 - page: 0
   selector: '[data-fixture-field="0"]'
@@ -193,7 +194,7 @@ fields:
 - page: 0
   selector: '[data-fixture-field="49"]'
   label: cards[a6197d84-549e-4a91-8bb0-6af972510013][field0]
-  expected: ASK_USER
+  expected: Palantir Website
 - page: 0
   selector: input[type="radio"][name="cards[f30bc442-2120-4db9-b5ac-2f9bf563cad9][field0]"]
   label: Radio question
