@@ -43,6 +43,7 @@ MAX_RESPONSE_BYTES = 100_000
 MAX_JOB_ROWS = 25
 JobLimit = Annotated[int, Field(ge=1, le=MAX_JOB_ROWS)]
 JobOffset = Annotated[int, Field(ge=0)]
+ApplicationATS = Literal["greenhouse", "lever", "ashby", "workday", "smartrecruiters"]
 
 
 def _response_size(result: CallToolResult) -> int:
@@ -115,12 +116,24 @@ def create_server(app: JobHunt) -> FastMCP:
             "Use only stored profile and resume facts and leave ASK_USER fields to the person. "
             "Outreach is draft-only. The person sends each message themselves. "
             "For first run, call doctor and use setup_profile to ask one question at a time. "
+            "Use setup_profile missing or edit to complete an existing profile. "
             "Start discovery once with find_jobs and use search_status to check that run's progress. "
-            "The person installs and signs into their own Chrome extension. "
-            "For applying, prefer their agent's Chrome extension with a new tab. Verify the posting "
-            "with check_destination, evaluate get_page_guard_script before editing and again after "
-            "each navigation or step change, and fill only items marked filled in plan_answers. "
-            "Hand over before the final action. Use fill_form if the extension cannot run the guard. "
+            "The person installs and signs into their own Chrome extension.\n"
+            "1. Call prepare_application with the job ID and URL. Stop if verification fails.\n"
+            "2. Open a new tab in the person's agent Chrome extension. Use check_destination on "
+            "the current page, editable frames, and visible form and upload destinations. Recheck after redirects.\n"
+            "3. Evaluate the returned guard function before editing. Require active: true and the banner. "
+            "Use fill_form if the extension cannot run the guard.\n"
+            "4. Read visible, enabled fields, options, and any jurisdiction stated in the form. "
+            "Call plan_answers with the job ID.\n"
+            "5. Fill only items marked filled. At a verified resume input, use the browser extension's "
+            "file-upload tool with the returned resume PDF path. If there is no upload tool, tell the person "
+            "the exact path to upload.\n"
+            "6. Recheck the destination and re-run the guard after each navigation or step change.\n"
+            "7. List ASK_USER items and their reasons. Hand over before the final action. The person clicks "
+            "Take control. Never click a submit, apply, send, confirm, finish or complete control, "
+            "press Enter in a form field, or request confirmation to submit. The person handles accounts, "
+            "credentials, payments and CAPTCHAs.\n"
             "Announce the fallback Chromium download and ask permission before calling setup_browser."
         ),
     )
@@ -129,12 +142,13 @@ def create_server(app: JobHunt) -> FastMCP:
 
     @server.tool()
     def setup_profile(
-        action: Literal["start", "resume", "restart", "answer", "save", "cancel"] = "start",
+        action: Literal["start", "resume", "restart", "answer", "save", "cancel", "edit", "missing"] = "start",
         field: str | None = None,
         answer: str | None = None,
     ) -> dict[str, Any]:
         """Ask one returned question at a time. Pass its field and the person's answer, or 'skip'.
-        Ask permission before using save to write the local profile. jobhunt never submits.
+        Use missing to list unanswered fields, or edit with one named field to see its current value
+        and question. Ask permission before using save to write the local profile. jobhunt never submits.
         """
         return onboarding.run(action, field, answer)
 
@@ -150,7 +164,7 @@ def create_server(app: JobHunt) -> FastMCP:
 
     @server.tool()
     def get_page_guard_script(
-        ats: Literal["greenhouse", "lever", "ashby", "workday", "smartrecruiters"] | None = None,
+        ats: ApplicationATS | None = None,
     ) -> dict[str, str]:
         """Return a page guard function. Evaluate in each verified document and after every step change.
 
@@ -208,7 +222,8 @@ def create_server(app: JobHunt) -> FastMCP:
     ) -> dict[str, Any]:
         """Start background discovery of public ATS postings and return its run ID.
 
-        The budget defaults to 900 seconds. Check search_status with the run ID. jobhunt never submits.
+        The budget defaults to 900 seconds. Check search_status with the run ID. If the active
+        run is a rescore, call find_jobs again after it finishes. jobhunt never submits.
         """
         result = await asyncio.to_thread(
             start_search, app, search=search, ats=ats, limit_boards=limit_boards, workers=workers,
@@ -221,7 +236,9 @@ def create_server(app: JobHunt) -> FastMCP:
     async def search_status(
         run_id: str | None = None, limit: JobLimit = 10, offset: JobOffset = 0,
     ) -> CallToolResult:
-        """Read discovery progress and page through the ranked new jobs when finished. jobhunt never submits."""
+        """Read progress for discovery or a local rescore. Page through completed discovery results.
+        jobhunt never submits.
+        """
         result = await asyncio.to_thread(read_search_status, app, run_id, limit=limit, offset=offset)
         return _job_page(result, offset)
 
@@ -325,6 +342,15 @@ def create_server(app: JobHunt) -> FastMCP:
         return app.check_destination(job_id, url)
 
     @server.tool()
+    def prepare_application(
+        job_id: str, url: str, ats: ApplicationATS | None = None,
+    ) -> dict[str, Any]:
+        """Verify one ATS posting before opening it. Return the guard, resume PDF path for the
+        browser extension's file-upload tool, profile gaps, and ordered steps. jobhunt never submits.
+        """
+        return app.prepare_application(job_id, url, ats)
+
+    @server.tool()
     def fill_form(
         job_id: str, url: str | None = None, profile_dir: str | None = None, dry_run: bool = False,
     ) -> dict[str, Any]:
@@ -342,7 +368,9 @@ def create_server(app: JobHunt) -> FastMCP:
 
     @server.tool()
     def get_resume_path(job_id: str, url: str) -> dict[str, Any]:
-        """Read only the PDF path for a verified ATS posting. jobhunt never submits."""
+        """Read the configured PDF path for a verified ATS posting. Use the browser extension's
+        file-upload tool with this path, or give the exact path to the person. jobhunt never submits.
+        """
         return app.get_resume_path(job_id, url)
 
     @server.tool()

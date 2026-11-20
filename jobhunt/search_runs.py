@@ -1,4 +1,4 @@
-"""Launch and inspect discovery processes that live independently of MCP."""
+"""Launch and inspect discovery and rescore processes independent of MCP."""
 
 import errno
 import json
@@ -119,7 +119,7 @@ def _save_interrupted(home, lock):
         path = _run_path(home, run_id)
         state = _read(path)
         if state and not state["finished"]:
-            _write(path, _failed(state, "Discovery worker exited before finishing."))
+            _write(path, _failed(state, "Background worker exited before finishing."))
 
 
 def start_search(
@@ -127,8 +127,21 @@ def start_search(
     board_timeout=None, since_hours=None, refresh_hours=DEFAULT_REFRESH_HOURS, full=False,
     time_budget=DEFAULT_BACKGROUND_BUDGET,
 ):
-    """Start a detached worker or return the run already active in this home."""
+    """Start detached discovery or return the run already active in this home."""
     DiscoveryBudget(time_budget)
+    return _start_run(app, "discovery", {
+        "search": search, "boards_path": str(Path(boards_path).expanduser().resolve()) if boards_path else None,
+        "ats": ats, "limit_boards": limit_boards, "workers": workers, "board_timeout": board_timeout,
+        "since_hours": since_hours, "refresh_hours": refresh_hours, "full": full, "time_budget": time_budget,
+    })
+
+
+def start_rescore(app):
+    """Refresh saved scores locally, waiting for the active worker if necessary."""
+    return _start_run(app, "rescore", {})
+
+
+def _start_run(app, kind, options):
     if not app.profile_path.is_file() or not app.store.path.is_file():
         raise ValueError("Run profile setup before starting a search")
     lock_path = app.home / "search.lock"
@@ -136,20 +149,21 @@ def start_search(
         lock = _read(lock_path)
         if _pid_alive(lock.get("pid")):
             run_id = lock.get("run_id")
-            return {"run_id": run_id, "finished": False, "state": "running" if run_id else "foreground_running",
-                    "already_running": True}
+            if kind == "rescore":
+                _write(lock_path, {**lock, "rescore_pending": True})
+                return {"kind": kind, "run_id": None, "active_run_id": run_id, "finished": False,
+                        "state": "queued", "already_running": True}
+            active_kind = _read(_run_path(app.home, run_id)).get("kind", "discovery") if run_id else "discovery"
+            return {"run_id": run_id, "kind": active_kind, "finished": False,
+                    "state": "running" if run_id else "foreground_running", "already_running": True}
         _save_interrupted(app.home, lock)
         run_id = uuid4().hex
         path = _run_path(app.home, run_id)
         path.parent.mkdir(mode=0o700, exist_ok=True)
         state = {
-            "run_id": run_id, "state": "starting", "finished": False, "started_at": _utc_now(),
+            "run_id": run_id, "kind": kind, "state": "starting", "finished": False, "started_at": _utc_now(),
             "last_error": None, "boards_done": 0, "boards_deferred": 0, "jobs_found": 0, "per_ats": {},
-            "options": {
-                "search": search, "boards_path": str(Path(boards_path).expanduser().resolve()) if boards_path else None,
-                "ats": ats, "limit_boards": limit_boards, "workers": workers, "board_timeout": board_timeout,
-                "since_hours": since_hours, "refresh_hours": refresh_hours, "full": full, "time_budget": time_budget,
-            },
+            "options": options,
         }
         _write(path, state)
         # Reserve the run before spawning. A new worker can recover the handoff
@@ -165,14 +179,14 @@ def start_search(
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detach,
             )
         except OSError as exc:
-            _write(path, _failed(state, f"Could not start discovery worker: {exc}"))
+            _write(path, _failed(state, f"Could not start {kind} worker: {exc}"))
             _write(lock_path, {"pid": None, "run_id": None, "latest_id": run_id})
             raise
         try:
             _write(lock_path, {**reservation, "pid": worker.pid})
         finally:
             Thread(target=worker.wait, daemon=True).start()
-    return {"run_id": run_id, "finished": False, "state": "starting", "already_running": False}
+    return {"run_id": run_id, "kind": kind, "finished": False, "state": "starting", "already_running": False}
 
 
 def search_status(app, run_id=None, *, limit=DEFAULT_STATUS_LIMIT, offset=0):
@@ -195,9 +209,9 @@ def search_status(app, run_id=None, *, limit=DEFAULT_STATUS_LIMIT, offset=0):
         # A finishing worker may have released the lock since the first read.
         state = _read(path)
         if not state["finished"]:
-            state = _failed(state, "Discovery worker exited before finishing.")
+            state = _failed(state, "Background worker exited before finishing.")
             state["jobs_found"] = app.store.search_sightings_count(run_id)
-    if state["state"] == "completed":
+    if state["state"] == "completed" and state.get("kind") != "rescore":
         profile = app.profile()
         jobs, total, hidden = app.database().search_rankings_page(
             run_id, limit=limit, offset=offset, profile_hash=ranking_profile_hash(profile),
@@ -208,12 +222,20 @@ def search_status(app, run_id=None, *, limit=DEFAULT_STATUS_LIMIT, offset=0):
     return {key: value for key, value in state.items() if key != "options"} | page
 
 
-def _release(home, *, run_id, pid):
-    with _lock_guard(home):
-        path = home / "search.lock"
+def _release(app, *, run_id, pid):
+    pending = False
+    with _lock_guard(app.home):
+        path = app.home / "search.lock"
         lock = _read(path)
         if lock.get("run_id") == run_id and lock.get("pid") == pid:
+            pending = lock.get("rescore_pending", False)
             _write(path, {"pid": None, "run_id": None, "latest_id": lock.get("latest_id")})
+    if pending and app.store.jobs_needing_scores(ranking_profile_hash(app.profile()), after=None, limit=1):
+        try:
+            start_rescore(app)
+        except OSError:
+            # A failed launch has its own search_status record.
+            pass
 
 
 @contextmanager
@@ -233,7 +255,7 @@ def foreground_search(app):
     try:
         yield
     finally:
-        _release(app.home, run_id=None, pid=pid)
+        _release(app, run_id=None, pid=pid)
 
 
 def run_worker(app, run_id):
@@ -259,14 +281,22 @@ def run_worker(app, run_id):
                 _write(path, state)
 
     try:
-        results = app.find_jobs(**state["options"], run_id=run_id, report=report)
+        rescore_only = state.get("kind") == "rescore"
+        final = {}
+        if not rescore_only:
+            results = app.find_jobs(**state["options"], run_id=run_id, report=report)
+            final = {
+                "jobs_found": app.store.search_sightings_count(run_id),
+                "summary": results["summary"], "time_budget_exhausted": results["time_budget_exhausted"],
+            }
         report(state="ranking")
-        app.refresh_scores()
+        scored = app.refresh_scores()
+        if rescore_only:
+            final = {"postings_rescored": scored, "summary": f"Refreshed scores for {scored} saved postings."}
         with state_lock:
             state.update(
                 state="completed", finished=True, finished_at=_utc_now(),
-                jobs_found=app.store.search_sightings_count(run_id),
-                summary=results["summary"], time_budget_exhausted=results["time_budget_exhausted"],
+                **final,
             )
             state.pop("options", None)
             _write(path, state)
@@ -277,5 +307,5 @@ def run_worker(app, run_id):
             _write(path, state)
         return 1
     finally:
-        _release(app.home, run_id=run_id, pid=pid)
+        _release(app, run_id=run_id, pid=pid)
     return 0

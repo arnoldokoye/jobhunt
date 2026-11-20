@@ -610,15 +610,23 @@ class Store:
                     "scores_stale": count > scored, "unscored": count - scored}
 
     def queue_page(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False, offset=0, profile_hash=None,
-                   min_score=DEFAULT_MIN_SCORE):
+                   min_score=DEFAULT_MIN_SCORE, count_unscored=False):
         if limit < 1 or offset < 0:
             raise ValueError("Queue limit must be positive and offset nonnegative")
         with self.connect() as conn:
             if not recent:
-                return self._ranked_queue_page(
+                page = self._ranked_queue_page(
                     conn, f"WHERE s.profile_hash IS ? AND {_QUEUE_ELIGIBLE}", (profile_hash,),
                     min_score, limit, offset, score_tiebreak=",julianday(j.posted_at) DESC,julianday(j.first_seen) DESC",
                 )
+                if count_unscored:
+                    unscored = conn.execute(
+                        f"""SELECT COUNT(*) FROM jobs j LEFT JOIN scores s ON j.id=s.job_id
+                        WHERE {_QUEUE_ELIGIBLE} AND (s.job_id IS NULL OR s.profile_hash IS NOT ?)""",
+                        (profile_hash,),
+                    ).fetchone()[0]
+                    return (*page, unscored)
+                return page
             conn.execute("BEGIN")
             total = conn.execute(f"SELECT COUNT(*) FROM jobs j WHERE {_QUEUE_ELIGIBLE}").fetchone()[0]
             rows = conn.execute(

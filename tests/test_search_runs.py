@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from jobhunt import service
-from jobhunt.search_runs import search_status, start_search
+from jobhunt.search_runs import foreground_search, search_status, start_search
 from jobhunt.sources import Job
 
 
@@ -72,7 +72,7 @@ def _stdio_server(home, env):
             reader.join(timeout=5)
 
 
-def test_detached_search_persists_each_board_and_survives_mcp_restart(tmp_path):
+def test_detached_search_persists_each_board_and_survives_mcp_restart(tmp_path, monkeypatch):
     app = service.JobHunt(tmp_path / "home")
     app.init({
         "preferences": {"levels": ["intern"], "title_keywords": ["software engineer intern", "data science intern"],
@@ -138,6 +138,25 @@ def respond(request):
     return httpx.Response(200, json={"jobs": jobs})
 
 httpx.Client = lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs)
+
+refresh_scores = service.JobHunt.refresh_scores
+find_jobs = service.JobHunt.find_jobs
+
+def offline_rescore(self):
+    if (fixture / "expect_rescore").exists():
+        (fixture / "rescore_started").touch()
+        deadline = time.monotonic() + 10
+        while not (fixture / "release_rescore").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert (fixture / "release_rescore").exists()
+    return refresh_scores(self)
+
+def discovery_only(self, *args, **kwargs):
+    assert not (fixture / "expect_rescore").exists(), "Profile save tried to discover postings"
+    return find_jobs(self, *args, **kwargs)
+
+service.JobHunt.find_jobs = discovery_only
+service.JobHunt.refresh_scores = offline_rescore
 ''')
     env = {**os.environ, "PYTHONPATH": str(tmp_path), "JOBHUNT_TEST_FIXTURE": str(tmp_path)}
     subprocess.run(
@@ -199,14 +218,28 @@ httpx.Client = lambda **kwargs: original(transport=httpx.MockTransport(respond),
             ranking = call(next(sequence), "rank_jobs")
             assert ranking["total"] == 4 and ranking["unscored"] == 0
             assert not ranking["scores_stale"]
+            _wait_for(lambda: json.loads((app.home / "search.lock").read_text())["pid"] is None)
 
             profile = app.profile()
             profile["preferences"]["title_keywords"] = ["payroll"]
-            app.save_profile(profile, original=app.profile_path.read_bytes())
+            (tmp_path / "expect_rescore").touch()
+            for key in ("PYTHONPATH", "JOBHUNT_TEST_FIXTURE"):
+                monkeypatch.setenv(key, env[key])
+            # The active lock defers the save's worker until its holder releases it.
+            with foreground_search(app):
+                saved = app.save_profile(profile, original=app.profile_path.read_bytes())
+                assert saved["rescore"]["state"] == "queued"
+                assert not (tmp_path / "rescore_started").exists()
+            _wait_for(lambda: (tmp_path / "rescore_started").exists())
             stale = call(next(sequence), "rank_jobs")
             assert stale["scores_stale"] and stale["unscored"] == 4 and stale["total"] == 0
-            assert call(next(sequence), "get_queue")["jobs"] == []
-            updated = call(next(sequence), "find_jobs", {"refresh_hours": 24})
+            queue = call(next(sequence), "get_queue")
+            assert queue["jobs"] == [] and queue["total"] == queue["hidden_below_bar"] == 0
+            assert queue["scores_stale"] and queue["unscored"] == 4
+            assert "Scores are out of date for 4 postings" in queue["banner"] == stale["banner"]
+            updated = call(next(sequence), "search_status")
+            assert updated["kind"] == "rescore" and updated["state"] == "ranking"
+            (tmp_path / "release_rescore").touch()
 
             def rescored():
                 status = call(next(sequence), "search_status", {"run_id": updated["run_id"]})
@@ -214,6 +247,7 @@ httpx.Client = lambda **kwargs: original(transport=httpx.MockTransport(respond),
 
             second_run = _wait_for(rescored)
             assert second_run["state"] == "completed" and second_run["jobs_found"] == 0
+            assert second_run["postings_rescored"] == 4 and second_run["boards_done"] == 0
             queue = call(next(sequence), "get_queue")
             assert [job["id"] for job in queue["jobs"]] == ["stored-payroll"]
             assert queue["hidden_below_bar"] == 3
@@ -222,6 +256,7 @@ httpx.Client = lambda **kwargs: original(transport=httpx.MockTransport(respond),
     finally:
         # Unblock the mock even if an assertion fails so the detached test worker can exit.
         (tmp_path / "release").touch()
+        (tmp_path / "release_rescore").touch()
 
 
 @pytest.mark.parametrize("refresh_hours", [0, 24])

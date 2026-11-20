@@ -85,8 +85,10 @@ PROFILE_SCHEMA = _object(
         worked_here_before={**_keyed(BOOLEAN), "type": ["object", "boolean"]},
         never_worked_at_any_listed_employer=BOOLEAN,
         checkboxes=_keyed(_keyed(BOOLEAN)),
+        on_site_or_hybrid=BOOLEAN,
         relocation=BOOLEAN,
         how_heard=TEXT,
+        sms_consent=BOOLEAN,
         salary={"type": ["number", "string"], "minLength": 1, "minimum": 0},
         salary_text=TEXT,
     ),
@@ -173,7 +175,7 @@ def validate_profile(profile):
     return profile
 
 
-def load_profile(path):
+def load_profile(path, *, normalize_levels=True):
     """Read profile YAML without constructing arbitrary Python objects."""
     try:
         profile_path = path if hasattr(path, "open") else Path(path)
@@ -185,4 +187,9 @@ def load_profile(path):
         mark = getattr(exc, "problem_mark", None)
         location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
         raise ValueError(f"Invalid profile YAML{location}") from exc
-    return validate_profile(profile)
+    from jobhunt.rank.titles import normalize_title_preferences
+
+    validate_profile(profile)
+    if normalize_levels and "preferences" in profile:
+        profile["preferences"], _ = normalize_title_preferences(profile["preferences"])
+    return profile

@@ -7,6 +7,8 @@ import unicodedata
 from jobhunt.sources import plain_text
 from jobhunt.untrusted import clean_text, is_suspicious
 
+_SMS_CONSENT = "standing_answers.sms_consent"
+
 # Match entire labels. A phrase within a longer question may change the meaning.
 _LABELS = {
     "identity.name": r"(?:(?:candidate|applicant|your) )?(?:(?:full|legal) ){0,2}name(?: \(as it appears on (?:your )?(?:id|resume)\))?|(?:please )?list (?:your )?legal first and last name",
@@ -27,7 +29,7 @@ _LABELS = {
     "links.linkedin": r"linkedin(?: profile)?(?: (?:url|link))?",
     "links.github": r"github(?: profile)?(?: (?:url|link))?",
     "links.portfolio": r"(?:personal )?portfolio(?: (?:url|link|website))?",
-    "links.website": r"(?:personal )?website(?: (?:url|link))?",
+    "links.website": r"(?:personal |other )?website(?: (?:url|link))?|personal website/portfolio",
     "education.school": r"(?:school(?: name)?|university(?: name)?|college(?: name)?|college/university|educational institution)(?: attended)?",
     "education.degree_in_progress": r"(?:current degree|degree (?:in progress|pursued|being pursued))",
     "education.highest_degree_earned": r"(?:highest )?degree (?:earned|obtained|completed)",
@@ -40,12 +42,32 @@ _LABELS = {
     ),
     "work_authorization.needs_sponsorship": (
         r"(?:visa |employment )?sponsorship(?: required)?|"
-        r"(?:do|will|would) you(?: now or in the future)? (?:need|require) "
-        r"(?:(?:employer|employment|immigration|visa|work visa) )*sponsorship"
-        r"(?: for (?:work authori[sz]ation|employment)| to work)?(?: now or in the future)?"
+        r"(?:do|will|would) you(?: now,? or (?:will you )?in the future,?)? (?:need|require) "
+        r"(?:(?:company|employer|employment|immigration|visa|work visa) )*sponsorship"
+        r"(?: for (?:work authori[sz]ation|employment(?: visa status)?)| to work|"
+        r" to retain or extend your work authori[sz]ation)?(?: now,? or in the future)?"
+        r"(?: \(e\.g\.,? h[- ]?1b visa status\))?"
+    ),
+    "standing_answers.on_site_or_hybrid": (
+        r"(?:are|would) you (?:be )?(?:willing|able|open) to work "
+        r"(?:on[ -]?site(?: or hybrid)?|hybrid|in[ -](?:the )?office|"
+        r"from (?:our |the )?(?:us )?office)"
+        r"(?: (?:3|three) days(?:(?: per| a| each) week|/week))?|"
+        r"in[ -]office (?:3|three) days(?:(?: per| a| each) week|/week)"
     ),
     "standing_answers.relocation": (
         r"relocation|(?:are|would) you (?:be )?(?:willing|open) to relocat(?:e|ion)"
+        r"(?: for this (?:role|job|position|opportunity))?"
+    ),
+    "standing_answers.how_heard": (
+        r"how did you hear about (?:us|this (?:role|job|position|opening|opportunity))"
+    ),
+    _SMS_CONSENT: (
+        r"(?:application )?sms consent|"
+        r"(?:(?:do you|i) (?:agree|consent|opt in) to (?:receive|receiving)|"
+        r"would you like to receive) "
+        r"(?:sms(?: messages)?|text messages) (?:about|regarding|related to) "
+        r"(?:this|your|my) (?:job )?application"
     ),
     "standing_answers.non_compete": (
         r"are you (?:currently )?(?:bound by|subject to) (?:an? |any )?non[ -]?compete(?: agreement)?|"
@@ -80,7 +102,17 @@ _COUNTRY_NAMES = {
     "mexico": "MX", "brazil": "BR", "spain": "ES", "norway": "NO",
 }
 _COUNTRY_SUFFIX = re.compile(r"(?P<question>.+) (?:\((?P<parentheses>[^()]+)\)|(?:in|for) (?P<place>.+))", re.I)
+_RELATIVE_COUNTRY = re.compile(
+    r"(?P<question>.+) (?:in|for) (?:this country|(?:the )?country of employment|"
+    r"the country where the job is located|the country in which the job you're applying for is located)"
+)
 
+_ATTESTATION_PATTERN = (
+    r"\b(?:consent|attest(?:ation)?|certif(?:y|ication)|acknowledg(?:e|ment|ement)|i agree|"
+    r"do you agree|(?:i|you) accept|terms|declar(?:e|ation)|privacy policy|"
+    r"background check|drug test|criminal (?:record|conviction)|debar(?:red|ment)|"
+    r"under penalty|swear|confirm that (?:you|i))\b"
+)
 _RESTRICTED = (
     (
         r"\b(?:password|passcode|pin|captcha|(?:otp|mfa|2fa)|one[ -]time (?:code|password)|"
@@ -95,10 +127,7 @@ _RESTRICTED = (
         "A signature requires the user.",
     ),
     (
-        r"\b(?:consent|attest(?:ation)?|certif(?:y|ication)|acknowledg(?:e|ment|ement)|i agree|"
-        r"do you agree|(?:i|you) accept|terms|declar(?:e|ation)|privacy policy|"
-        r"background check|drug test|criminal (?:record|conviction)|debar(?:red|ment)|"
-        r"under penalty|swear|confirm that (?:you|i))\b",
+        _ATTESTATION_PATTERN,
         "Attestation, legal terms, or consent requires the user.",
     ),
     (
@@ -151,6 +180,10 @@ _BOOLEAN_OPTIONS = {
         True: {"willing to relocate", "yes, i am willing to relocate"},
         False: {"not willing to relocate", "no, i am not willing to relocate"},
     },
+    _SMS_CONSENT: {
+        True: {"i agree", "i consent", "yes, i agree", "yes, i consent", "opt in"},
+        False: {"i do not agree", "i do not consent", "no, i do not agree", "no, i do not consent", "opt out"},
+    },
 }
 
 
@@ -160,7 +193,8 @@ def _normalized(text):
 
 
 def _question(label):
-    return re.sub(r"\s*\((?:required|optional|select one)\)$", "", label.strip(" *✱✳?:."), flags=re.I)
+    question = re.sub(r"\s*\((?:required|optional|select one)\)$", "", label.strip(" *✱✳?:."), flags=re.I)
+    return question.rstrip(" *✱✳?:.")
 
 
 def _question_key(question):
@@ -185,6 +219,11 @@ def _authorization_question(question):
     key = _question_key(question)
     if key and key.startswith("work_authorization."):
         return key, None, False
+    relative = _RELATIVE_COUNTRY.fullmatch(_normalized(question))
+    if relative:
+        key = _question_key(relative["question"])
+        if key and key.startswith("work_authorization."):
+            return key, None, False
     scoped = _COUNTRY_SUFFIX.fullmatch(question)
     if scoped:
         key = _question_key(scoped["question"])
@@ -357,22 +396,40 @@ def _field_fact(label, group, help_text, profile, employer):
     if not key:
         return None, None, None
     section, field = key.split(".")
-    value = profile.get(section, {}).get(field)
-    if key == "standing_answers.salary_text" and not isinstance(value, str):
+    values = profile.get(section, {})
+    value = values.get(field)
+    if key in {"links.website", "links.portfolio"} and not value:
+        alternate = "portfolio" if field == "website" else "website"
+        return key, values.get(alternate), f"links.{alternate}"
+    if key in {"standing_answers.salary_text", "standing_answers.how_heard"} and not isinstance(value, str):
+        value = None
+    if key in {_SMS_CONSENT, "standing_answers.on_site_or_hybrid", "standing_answers.relocation"} and type(value) is not bool:
         value = None
     return key, value, key
 
 
-def _plan_checkbox(label, field_id, options, profile, employer):
-    checkboxes = profile.get("standing_answers", {}).get("checkboxes", {})
-    company, answers = _employer_entry(checkboxes, employer)
-    answer = answers.get(field_id) if isinstance(answers, Mapping) and isinstance(field_id, str) else None
-    if type(answer) is not bool:
-        return _ask(label, "Checkboxes need a standing answer for this employer and field ID.")
+def _plan_checkbox(label, field_id, options, profile, employer, *, sms_question):
+    standing = profile.get("standing_answers", {})
+    if sms_question:
+        source, answer = _SMS_CONSENT, standing.get("sms_consent")
+        if type(answer) is not bool:
+            return _ask(label, "The matching profile field has no standing answer.")
+    else:
+        company, answers = _employer_entry(standing.get("checkboxes"), employer)
+        answer = answers.get(field_id) if isinstance(answers, Mapping) and isinstance(field_id, str) else None
+        if type(answer) is not bool:
+            return _ask(label, "Checkboxes need a standing answer for this employer and field ID.")
+        source = f"standing_answers.checkboxes.{company}"
     enabled = [option for option in options if not option["disabled"]]
     if len(enabled) != 1:
         return _ask(label, "A checkbox standing answer needs exactly one enabled option ID.")
-    return _filled(label, answer, f"standing_answers.checkboxes.{company}", enabled[0]["id"])
+    option = enabled[0]
+    if (
+        sms_question and _question_key(_question(option["text"])) != _SMS_CONSENT
+        and _normalized(option["text"]) not in {"yes", "on"} | _BOOLEAN_OPTIONS[_SMS_CONSENT][True]
+    ):
+        return _ask(label, "The enabled option does not unambiguously describe application text messages.")
+    return _filled(label, answer, source, option["id"])
 
 
 def _plan_field(field, profile, never_fill, employer):
@@ -395,8 +452,16 @@ def _plan_field(field, profile, never_fill, employer):
         return _ask(label, "Matches a never_fill pattern.")
     if field_type in _MULTI_LINE or len(label.splitlines()) > 1:
         return _ask(label, "Multiline fields require a user answer.")
+    sms_question = _question_key(_question(label)) == _SMS_CONSENT
     for pattern, reason in _RESTRICTED:
-        if re.search(pattern, _normalized(context)):
+        # A saved SMS preference applies only to the narrow question it names.
+        # Attestations in surrounding copy still require the user.
+        restricted_context = context
+        if sms_question and pattern == _ATTESTATION_PATTERN:
+            restricted_context = "\n".join(
+                text for text in (group, help_text) if _question_key(_question(text)) != _SMS_CONSENT
+            )
+        if re.search(pattern, _normalized(restricted_context)):
             return _ask(label, reason)
     if field_type not in _TEXT_TYPES | _CHOICES:
         return _ask(label, "The field type requires user input.")
@@ -404,7 +469,7 @@ def _plan_field(field, profile, never_fill, employer):
         return _ask(label, "The field role and type do not describe a supported input.")
 
     if field_type == "checkbox":
-        return _plan_checkbox(label, field.get("field_id"), options, profile, employer)
+        return _plan_checkbox(label, field.get("field_id"), options, profile, employer, sms_question=sms_question)
     key, value, source = _field_fact(label, group, help_text, profile, employer)
     if not key:
         return _ask(label, "No supported profile field matches this question.")
@@ -427,6 +492,8 @@ def _plan_field(field, profile, never_fill, employer):
         return _ask(label, "The text field also reports options. Confirm its control type.")
     if key == "standing_answers.non_compete":
         return _ask(label, "Non-compete answers require an explicit offered choice.")
+    if key == _SMS_CONSENT:
+        return _ask(label, "SMS consent requires an explicit offered choice.")
     answer = ("Yes" if value else "No") if type(value) is bool else str(value)
     if (key == "identity.country" and value == "US"
             and _normalized(_question(label)) == "what country are you based in"):

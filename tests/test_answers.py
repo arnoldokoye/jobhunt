@@ -322,3 +322,104 @@ def test_country_choice_requires_matching_phone_for_dialing_option(profile):
     profile["identity"]["phone"] = "+44 7700 900000"
     answer, = plan_answers([field], profile)
     assert answer["status"] == "ASK_USER"
+
+
+@pytest.mark.parametrize(
+    ("label", "field_type", "options", "answer", "source", "country_context"),
+    [
+        ("LinkedIn (required)", "url", [], "https://example.com/jordan-rivera", "links.linkedin", ""),
+        ("GitHub URL", "url", [], "https://example.com/jordan-code", "links.github", ""),
+        ("Website", "url", [], "https://example.com/jordan", "links.website", ""),
+        ("Portfolio URL", "url", [], "https://example.com/jordan", "links.website", ""),
+        ("Other website", "url", [], "https://example.com/jordan", "links.website", ""),
+        ("Sponsorship", "radio", ["Yes", "No"], "No", "work_authorization.US.needs_sponsorship",
+         "Country of employment: US"),
+        ("Will you now or in the future require visa sponsorship in the United States?", "combobox",
+         ["Yes", "No"], "No", "work_authorization.US.needs_sponsorship", ""),
+        ("Will you require Visa Sponsorship now, or in the future?*", "radio", ["Yes", "No"], "No",
+         "work_authorization.US.needs_sponsorship", "US"),
+        ("Will you now, or in the future, require sponsorship for employment visa status (e.g. H-1B visa status)?",
+         "radio", ["Yes", "No"], "No", "work_authorization.US.needs_sponsorship", "US"),
+        ("Will you now or in the future require company sponsorship to retain or extend your work "
+         "authorization in the country where the job is located?*", "radio", ["Yes", "No"], "No",
+         "work_authorization.US.needs_sponsorship", "US"),
+        ("Are you legally authorized to work in the country where the job is located?*", "radio",
+         ["Yes", "No"], "Yes", "work_authorization.US.authorized", "US"),
+        ("Are you able to work from our US office three days per week?", "radio", ["Yes", "No"], "Yes",
+         "standing_answers.on_site_or_hybrid", ""),
+        ("Are you willing to work in-office 3 days/week?", "radio", ["Yes", "No"], "Yes",
+         "standing_answers.on_site_or_hybrid", ""),
+        ("In-office 3 days/week", "radio", ["Yes", "No"], "Yes", "standing_answers.on_site_or_hybrid", ""),
+        ("Are you willing to work on site or hybrid?", "radio", ["Yes", "No"], "Yes",
+         "standing_answers.on_site_or_hybrid", ""),
+        ("Are you open to relocation for this role? *", "radio", ["Yes", "No"], "Yes",
+         "standing_answers.relocation", ""),
+        ("How did you hear about us?", "text", [], "Company website", "standing_answers.how_heard", ""),
+        ("How did you hear about this role?*", "select", ["Company website", "Other"], "Company website",
+         "standing_answers.how_heard", ""),
+        ("SMS consent", "radio", ["Yes", "No"], "No", "standing_answers.sms_consent", ""),
+        ("Do you agree to receive text messages about your application?", "radio", ["I agree", "I do not agree"],
+         "I do not agree", "standing_answers.sms_consent", ""),
+    ],
+)
+def test_form_profile_fields(profile, label, field_type, options, answer, source, country_context):
+    profile["links"].update(github="https://example.com/jordan-code", website="https://example.com/jordan")
+    profile["standing_answers"].update(on_site_or_hybrid=True, how_heard="Company website", sms_consent=False)
+    field = {"label": label, "type": field_type, "options": offered(*options), "help_text": country_context}
+    result, = plan_answers([field], profile)
+    assert (result["status"], result["answer"], result["source_field"]) == ("filled", answer, source)
+    assert result["reason"] == "Matches a profile fact."
+    if options:
+        assert result["option_id"] == field["options"][options.index(answer)]["id"]
+
+    saved = profile
+    *path, key = source.split(".")
+    for part in path:
+        saved = saved[part]
+    del saved[key]
+    result, = plan_answers([field], profile)
+    assert (result["status"], result["answer"], result["source_field"]) == ("ASK_USER", None, None)
+
+
+@pytest.mark.parametrize("consents", [True, False])
+def test_sms_standing_answer_on_application_checkbox(profile, consents):
+    profile["standing_answers"]["sms_consent"] = consents
+    label = "I agree to receive text messages regarding this application"
+    field = {"label": label, "group_label": "SMS consent", "type": "checkbox", "options": offered(label)}
+    result, = plan_answers([field], profile)
+    assert (result["answer"], result["source_field"], result["option_id"]) == (
+        consents, "standing_answers.sms_consent", "option-0",
+    )
+
+
+def test_sms_standing_answer_cannot_supply_broader_consent(profile):
+    profile["standing_answers"]["sms_consent"] = True
+    field = {"label": "SMS consent", "type": "radio", "options": offered("Yes", "No")}
+    fields = [
+        {**field, "help_text": "By choosing yes, I agree to the terms."},
+        {**field, "group_label": "Candidate certification"},
+        {**field, "label": "Do you agree to receive text messages about your application and future marketing offers?"},
+        {**field, "label": "I agree to the privacy policy and SMS consent"},
+        {**field, "type": "checkbox", "options": offered("I agree to marketing terms and texts")},
+        {**field, "type": "text", "options": []},
+    ]
+    assert all(result["status"] == "ASK_USER" for result in plan_answers(fields, profile))
+
+
+def test_relative_sponsorship_requires_an_explicit_country(profile):
+    field = {
+        "label": "Will you now or in the future require sponsorship for employment visa status in this country?",
+        "type": "radio",
+        "options": offered("Yes", "No"),
+    }
+    result, = plan_answers([field], profile)
+    assert result["status"] == "ASK_USER"
+    assert "explicit country" in result["reason"]
+    result, = plan_answers([{**field, "group_label": "United States", "help_text": "Canada"}], profile)
+    assert result["status"] == "ASK_USER"
+
+
+def test_legacy_portfolio_is_available_as_personal_website(profile):
+    profile["links"]["portfolio"] = "https://example.com/jordan-portfolio"
+    result, = plan_answers([{"label": "Personal website", "type": "url"}], profile)
+    assert (result["answer"], result["source_field"]) == ("https://example.com/jordan-portfolio", "links.portfolio")

@@ -9,7 +9,7 @@ from hashlib import sha256
 from jobhunt.untrusted import clean_text, is_suspicious
 
 from .review import build_review_prompt, run_review
-from .titles import compare_titles
+from .titles import canonical_level, compare_titles
 from .vetoes import eligibility
 
 __all__ = ["STALE_WARNING", "build_review_prompt", "location_fit", "posting_age_info", "rank_job"]
@@ -22,7 +22,6 @@ _LEVELS = {
     "mid level": r"\bmid[- ](?:level|career)\b|\bi{2,3}\b",
     "senior": r"\b(?:senior|staff|principal|lead)\b",
 }
-_LEVEL_ALIASES = {"internship": "intern", "entry level": "new grad", "coop": "co-op", "co op": "co-op"}
 _CLOSED = re.compile(
     r"(?:^|(?<=[.!?\n]))[ \t]*((?:we are )?no longer accepting applications|"
     r"applications are closed|(?:this |the )?(?:posting|position|job) "
@@ -39,7 +38,7 @@ DEFAULT_MIN_SCORE = 18
 def ranking_profile_hash(profile):
     """Identify the ranking inputs and scoring rules used by saved results."""
     inputs = [profile.get(key) or {} for key in ("preferences", "education", "skills")]
-    return sha256(json.dumps([1, *inputs], sort_keys=True).encode()).hexdigest()
+    return sha256(json.dumps([2, *inputs], sort_keys=True).encode()).hexdigest()
 
 
 def _contains(text, term):
@@ -61,7 +60,7 @@ def _discard_instructions(text):
 
 
 def _level_matches(title, level):
-    canonical = _LEVEL_ALIASES.get(level.casefold(), level.casefold())
+    canonical = canonical_level(level)
     if canonical == "experienced":
         student_or_entry = any(re.search(_LEVELS[key], title, re.I) for key in ("intern", "new grad"))
         return not student_or_entry and any(

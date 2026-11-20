@@ -9,6 +9,7 @@ from test_resume_import import _write_pdf
 
 from jobhunt.cli import main
 from jobhunt.profile import load_profile
+from jobhunt.profile.setup import APPLICATION_QUESTIONS
 from jobhunt.service import JobHunt
 
 
@@ -24,13 +25,21 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
     answers = {
         "identity.name": "Jordan Rivera",
         "identity.email": "jordan.rivera@example.test",
-        "preferences.title_keywords": "robotics, developer",
+        "preferences.title_keywords": "robotics, developer, co-op",
         "preferences.levels": "intern, co-op, new grad",
         "preferences.locations": "Remote",
         "preferences.locations_strict": "yes",
         "education.degree_in_progress": "Bachelor's",
         "education.end": "2028-05",
         "skills": "Robotics, Python",
+        "links.linkedin": "https://linkedin.com/in/jordan-rivera-example",
+        "links.github": "https://github.com/jordan-rivera-example",
+        "links.website": "https://jordan.example.test",
+        "work_authorization.US.authorized": "yes",
+        "work_authorization.US.needs_sponsorship": "no",
+        "standing_answers.on_site_or_hybrid": "yes",
+        "standing_answers.relocation": "no",
+        "standing_answers.how_heard": "Company website",
     }
 
     async def check():
@@ -47,6 +56,7 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                 assert before["profile"]["fix"]
                 assert before["database"]["fix"]
                 assert before["resume_pdf"]["ok"]
+                assert before["forms_will_ask"]["missing"] == [field for field, _ in APPLICATION_QUESTIONS]
                 assert before["resume_source"]["fix"]
                 assert not before["browser"]["ok"]
                 assert "setup-browser" in before["browser"]["fix"]
@@ -75,6 +85,7 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                 assert {"education.gpa", "eeo.gender", "eeo.disability_status"} <= set(visited)
                 assert "resume.pdf" not in visited
                 assert "resume.import" in visited
+                assert {field for field, _ in APPLICATION_QUESTIONS} <= set(visited)
                 assert step["status"] == "confirm_save"
                 assert (home / "setup_draft.yaml").is_file()
                 assert not (home / "profile.yaml").exists()
@@ -84,6 +95,7 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
 
                 saved = await call("setup_profile", action="save")
                 assert saved["status"] == "saved"
+                assert saved["moved_to_levels"] == ["co-op"]
                 assert not (home / "setup_draft.yaml").exists()
                 profile = load_profile(home / "profile.yaml")
                 assert profile["identity"] == {"name": "Jordan Rivera", "email": "jordan.rivera@example.test"}
@@ -91,6 +103,12 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                 assert profile["preferences"]["levels"] == ["intern", "co-op", "new grad"]
                 assert profile["preferences"]["locations_strict"] is True
                 assert profile["skills"] == ["Robotics", "Python"]
+                assert profile["work_authorization"]["US"] == {"authorized": True, "needs_sponsorship": False}
+                assert profile["standing_answers"] == {
+                    "on_site_or_hybrid": True, "relocation": False, "how_heard": "Company website",
+                }
+                assert profile["links"] == {key.split(".")[1]: value for key, value in answers.items()
+                                            if key.startswith("links.")}
                 assert "gpa" not in profile["education"]
                 assert profile["eeo"] == {}
                 assert profile["resume"] == {"pdf": str(pdf)}
@@ -100,6 +118,19 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                 assert after["profile"]["ok"]
                 assert after["database"]["ok"]
                 assert after["resume_pdf"]["ok"]
+                field = "standing_answers.sms_consent"
+                assert after["forms_will_ask"]["missing"] == [field]
+                assert field in (await call("setup_profile", action="missing"))["fields"]
+                step = await call("setup_profile", action="edit", field=field)
+                assert step["field"] == field and step["current_value"] is None
+                step = await call("setup_profile", action="answer", field=field, answer="no")
+                assert step["status"] == "confirm_save" and step["value"] is False
+                assert field in (await call("setup_profile", action="missing"))["fields"]
+                assert (await call("setup_profile", action="save"))["status"] == "saved"
+                assert (await call("doctor"))["forms_will_ask"]["missing"] == []
+                step = await call("setup_profile", action="edit", field=field)
+                assert step["current_value"] is False
+                await call("setup_profile", action="cancel")
 
     asyncio.run(asyncio.wait_for(check(), timeout=20))
 
@@ -108,7 +139,10 @@ def test_setup_resumes_after_stdio_restart_with_pending_pdf_preview(tmp_path):
     home = tmp_path / "jobhunt"
     pdf = tmp_path / "chosen resume.pdf"
     _write_pdf(pdf, (
-        "Jordan Rivera", "jordan.rivera@example.test", "Education", "Example State University",
+        "Jordan Rivera", "jordan.rivera@example.test",
+        "linkedin.com/in/jordan-rivera-example | github.com/jordan-rivera-example",
+        "https://jordan.example.test | https://jordan-legacy.example.test",
+        "Education", "Example State University",
         "Technical Skills", "Languages: Python, SQL", "Tools: Git, python, C++",
     ))
     parameters = StdioServerParameters(
@@ -154,6 +188,12 @@ def test_setup_resumes_after_stdio_restart_with_pending_pdf_preview(tmp_path):
                 ]
                 assert (home / "resume.md").exists()
                 step = await setup(session, action="answer", field=step["field"], answer="Python, Git")
+                assert step["field"] == "links.linkedin"
+                assert step["current_value"] == "https://linkedin.com/in/jordan-rivera-example"
+                while step["status"] == "question":
+                    field = step["field"]
+                    step = await setup(session, action="answer", field=field,
+                                       answer="https://edited.example.test" if field == "links.website" else "skip")
                 assert step["status"] == "confirm_save"
                 assert (await setup(session, action="save"))["status"] == "saved"
 
@@ -161,6 +201,11 @@ def test_setup_resumes_after_stdio_restart_with_pending_pdf_preview(tmp_path):
     profile = load_profile(home / "profile.yaml")
     assert profile["identity"]["name"] == "Jordan Rivera"
     assert profile["resume"] == {"pdf": str(pdf), "source": "resume.md"}
+    assert profile["links"] == {
+        "linkedin": "https://linkedin.com/in/jordan-rivera-example",
+        "github": "https://github.com/jordan-rivera-example",
+        "website": "https://edited.example.test",
+    }
     assert profile["skills"] == ["Python", "Git"]
     assert not (home / "setup_draft.yaml").exists()
 
@@ -178,6 +223,43 @@ def test_setup_can_restart_saved_draft(tmp_path):
     assert replacement.run("restart", None, None)["field"] == "identity.name"
     assert not replacement.draft_path.exists()
     assert replacement.draft["identity"] == {}
+
+
+def test_setup_resumes_single_field_edit(tmp_path):
+    from jobhunt.profile.setup import ProfileSetup
+
+    field = "standing_answers.how_heard"
+    app = JobHunt(tmp_path)
+    app.init({"standing_answers": {"how_heard": "Company website", "relocation": False}})
+    wizard = ProfileSetup(app)
+    assert wizard.run("edit", field, None)["current_value"] == "Company website"
+    wizard = ProfileSetup(app)
+    assert wizard.run("resume", None, None)["field"] == field
+    assert wizard.answer(field, "Job board")["status"] == "confirm_save"
+    wizard = ProfileSetup(app)
+    assert wizard.run("resume", None, None)["value"] == "Job board"
+    assert app.profile()["standing_answers"]["how_heard"] == "Company website"
+    assert wizard.run("save", None, None)["status"] == "saved"
+    assert app.profile()["standing_answers"] == {"how_heard": "Job board", "relocation": False}
+
+
+def test_link_edit_suggests_only_the_requested_missing_imported_link(tmp_path):
+    from jobhunt.profile.setup import ProfileSetup
+
+    app = JobHunt(tmp_path)
+    app.init()
+    (tmp_path / "resume.md").write_text(
+        "# Jordan Rivera\nhttps://jordan.example.test | github.com/jordan-rivera-example\n", encoding="utf-8",
+    )
+    wizard = ProfileSetup(app)
+    field = "links.github"
+    step = wizard.run("edit", field, None)
+    assert step["current_value"] is None
+    assert step["suggested_value"] == "https://github.com/jordan-rivera-example"
+    assert wizard.answer(field, step["suggested_value"])["status"] == "confirm_save"
+    assert app.profile()["links"] == {}
+    assert wizard.run("save", None, None)["status"] == "saved"
+    assert app.profile()["links"] == {"github": step["suggested_value"]}
 
 
 def test_existing_profile_survives_cancel_and_concurrent_edit(tmp_path):

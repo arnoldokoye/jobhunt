@@ -5,14 +5,28 @@ import re
 from copy import deepcopy
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
 
 import yaml
 
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
+from jobhunt.rank.titles import canonical_level, normalize_title_preferences
 from jobhunt.tailor.importer import import_resume
 from jobhunt.tailor.source import BULLET
 from jobhunt.untrusted import wrap_text
 
+
+APPLICATION_QUESTIONS = (
+    ("links.linkedin", "What is your LinkedIn profile URL?"),
+    ("links.github", "What is your GitHub profile URL?"),
+    ("links.website", "What is your personal website or portfolio URL?"),
+    ("work_authorization.US.authorized", "Are you authorized to work in the US? (yes/no)"),
+    ("work_authorization.US.needs_sponsorship", "Will you need employment sponsorship now or in the future? (yes/no)"),
+    ("standing_answers.on_site_or_hybrid", "Are you willing to work on site or in a hybrid schedule? (yes/no)"),
+    ("standing_answers.relocation", "Are you open to relocation? (yes/no)"),
+    ("standing_answers.how_heard", "What default answer should forms use for 'How did you hear about us?'"),
+    ("standing_answers.sms_consent", "Do you agree to receive text messages about your application? (yes/no)"),
+)
 
 QUESTIONS = (
     ("identity.name", "What full name should applications use?"),
@@ -36,7 +50,15 @@ QUESTIONS = (
     ("resume.import", "Would you like to preview importing this PDF as your tailoring source? (yes/no)"),
     ("resume.confirm_import", "May I save this preview as your tailoring source? (yes/no)"),
     ("skills", "Which skills should jobhunt use to rank jobs? Separate them with commas."),
-)
+) + APPLICATION_QUESTIONS
+
+_IMPORT_FIELDS = {"resume.import", "resume.confirm_import"}
+_EDITABLE_FIELDS = tuple(name for name, _ in QUESTIONS if name not in _IMPORT_FIELDS)
+_BOOLEAN_FIELDS = {
+    "preferences.locations_strict", "work_authorization.US.authorized", "work_authorization.US.needs_sponsorship",
+    "standing_answers.on_site_or_hybrid", "standing_answers.relocation", "standing_answers.sms_consent",
+}
+_CONTACT_URL = re.compile(r"(?<![\w@./-])(?:https?://|www\.|(?:linkedin|github)\.com/)[^\s<>|,;\])]+", re.I)
 
 INSTRUCTIONS = (
     "Ask only the returned question and wait for the person before calling again. "
@@ -68,12 +90,11 @@ def _parse_answer(field, answer):
         raise ValueError("Enter at least one item, or skip.")
     if field == "preferences.levels":
         levels = {"intern", "co-op", "new grad", "experienced"}
-        aliases = {"coop": "co-op", "co op": "co-op", "new-grad": "new grad"}
-        values = list(dict.fromkeys(aliases.get(item, item) for item in _comma_list(answer.casefold())))
+        values = list(dict.fromkeys(canonical_level(item) for item in _comma_list(answer)))
         if not values or any(item not in levels for item in values):
             raise ValueError("Choose one or more of intern, co-op, new grad, and experienced.")
         return values
-    if field == "preferences.locations_strict":
+    if field in _BOOLEAN_FIELDS:
         return _yes_or_no(answer.casefold())
     if field == "education.gpa":
         try:
@@ -81,6 +102,46 @@ def _parse_answer(field, answer):
         except ValueError:
             raise ValueError("Enter a number on a 0–4 scale, or skip.") from None
     return answer
+
+
+def _value_at(profile, field):
+    value = profile
+    for key in field.split("."):
+        value = value.get(key)
+        if value is None:
+            break
+    if value is None and field == "links.website":
+        return profile.get("links", {}).get("portfolio")
+    return value
+
+
+def missing_application_fields(profile, *, has_pdf):
+    missing = [field for field, _ in APPLICATION_QUESTIONS if _value_at(profile, field) is None]
+    if not has_pdf:
+        missing.append("resume.pdf")
+    return missing
+
+
+def _prefill_resume_links(profile, preview):
+    # Only contact details above the first section belong to the applicant.
+    header = preview.partition("\n## ")[0]
+    for match in _CONTACT_URL.finditer(header):
+        address = match[0].rstrip(".:")
+        url = address if address.lower().startswith(("https://", "http://")) else "https://" + address
+        try:
+            host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
+        except ValueError:
+            continue
+        if not host or "." not in host:
+            continue
+        if host == "linkedin.com" or host.endswith(".linkedin.com"):
+            field = "linkedin"
+        elif host == "github.com":
+            field = "github"
+        else:
+            field = "website"
+        if _value_at(profile, f"links.{field}") is None:
+            profile.setdefault("links", {})[field] = url
 
 
 def _resume_skills(preview):
@@ -112,6 +173,7 @@ class ProfileSetup:
         self.original = None
         self.index = 0
         self.preview = None
+        self.edit_field = None
 
     def start(self):
         if self.draft_path.exists():
@@ -124,17 +186,53 @@ class ProfileSetup:
             }
         return self._start_new()
 
-    def _start_new(self):
+    def _read_profile(self):
         try:
             self.original = self.app.profile_path.read_bytes()
         except FileNotFoundError:
             self.original = None
-        self.draft = load_profile(EXAMPLE_PROFILE if self.original is None else self.app.profile_path)
+        path = EXAMPLE_PROFILE if self.original is None else self.app.profile_path
+        return load_profile(path, normalize_levels=False)
+
+    def _start_new(self):
+        self.draft = self._read_profile()
         if self.app.resume_override:
             self.draft.setdefault("resume", {})["pdf"] = self.app.resume_override
+        self._prefill_imported_links(self.draft)
         self.index = 0
         self.preview = None
+        self.edit_field = None
         return {**self.next_question(), "instructions": INSTRUCTIONS}
+
+    def _prefill_imported_links(self, draft):
+        try:
+            imported = (self.app.home / "resume.md").read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return
+        _prefill_resume_links(draft, imported)
+
+    def _edit(self, field):
+        if field not in _EDITABLE_FIELDS:
+            return {"status": "choose_field", "fields": list(_EDITABLE_FIELDS)}
+        if self.draft_path.exists():
+            if self.edit_field == field and self.draft is not None:
+                return self.next_question()
+            return self.start()
+        draft = self._read_profile()
+        if self.original is None:
+            return {"status": "start_required", "message": "Call setup_profile with action start."}
+        self.edit_field = field
+        index = next(index for index, (name, _) in enumerate(QUESTIONS) if name == field)
+        self._save_answer(draft, index, None)
+        return {**self.next_question(), "instructions": INSTRUCTIONS}
+
+    def _missing(self):
+        profile = self.app.profile() if self.app.profile_path.is_file() else {}
+        has_pdf = self.app._resume_pdf(profile) is not None
+        missing = [name for name in _EDITABLE_FIELDS if (
+            not has_pdf if name == "resume.pdf" else _value_at(profile, name) in (None, [])
+        )]
+        return {"status": "missing", "fields": missing}
 
     def _resume(self):
         try:
@@ -145,15 +243,22 @@ class ProfileSetup:
         except (yaml.YAMLError, UnicodeError):
             return self._invalid_draft()
         try:
-            if state["version"] != 1 or type(state["index"]) is not int or not 0 <= state["index"] <= len(QUESTIONS):
+            index = state["index"]
+            if state["version"] != 1 or type(index) is not int or not 0 <= index <= len(QUESTIONS):
                 return self._invalid_draft()
             if state["original"] is not None and not isinstance(state["original"], bytes):
                 return self._invalid_draft()
             draft = validate_profile(state["profile"])
             preview = state["preview"]
-            expects_preview = (
-                state["index"] < len(QUESTIONS) and QUESTIONS[state["index"]][0] == "resume.confirm_import"
-            )
+            question_field = QUESTIONS[index][0] if index < len(QUESTIONS) else None
+            edit_field = state.get("edit_field")
+            if edit_field is not None and (
+                edit_field not in _EDITABLE_FIELDS
+                or (question_field is not None and question_field != edit_field)
+                or state["original"] is None
+            ):
+                return self._invalid_draft()
+            expects_preview = question_field == "resume.confirm_import"
             if expects_preview != (preview is not None):
                 return self._invalid_draft()
             if preview is not None and (
@@ -165,8 +270,9 @@ class ProfileSetup:
             return self._invalid_draft()
         self.original = state["original"]
         self.draft = draft
-        self.index = state["index"]
+        self.index = index
         self.preview = preview
+        self.edit_field = edit_field
         return {**self.next_question(), "instructions": INSTRUCTIONS}
 
     @staticmethod
@@ -184,7 +290,7 @@ class ProfileSetup:
             try:
                 yaml.safe_dump({
                     "version": 1, "index": index, "original": self.original,
-                    "profile": draft, "preview": preview,
+                    "profile": draft, "preview": preview, "edit_field": self.edit_field,
                 }, stream, sort_keys=False)
                 stream.close()
                 os.replace(path, self.draft_path)
@@ -194,9 +300,23 @@ class ProfileSetup:
 
     def next_question(self):
         if self.index == len(QUESTIONS):
+            if self.edit_field:
+                return {
+                    "status": "confirm_save", "field": self.edit_field,
+                    "value": _value_at(self.draft, self.edit_field),
+                    "question": "May I save this profile answer on this computer?",
+                }
             return {"status": "confirm_save", "question": "May I save your profile on this computer?"}
         field, prompt = QUESTIONS[self.index]
         current = {"status": "question", "field": field, "question": prompt, "can_skip": True}
+        if self.edit_field or field.startswith("links."):
+            current["current_value"] = _value_at(self.draft, field)
+        if self.edit_field and field.startswith("links.") and current["current_value"] is None:
+            suggestions = {}
+            self._prefill_imported_links(suggestions)
+            if suggested := _value_at(suggestions, field):
+                current["suggested_value"] = suggested
+                current["question"] += " You can use the suggested URL from your imported resume or skip."
         if field == "resume.pdf" and (pdf := self.draft.get("resume", {}).get("pdf")):
             current["pdf_path"] = pdf
         if field == "resume.import":
@@ -212,6 +332,8 @@ class ProfileSetup:
         return current
 
     def _next_index(self, draft, preview):
+        if self.edit_field:
+            return len(QUESTIONS)
         index = self.index + 1
         resume = draft.get("resume", {})
         remaining = QUESTIONS[index:]
@@ -233,6 +355,7 @@ class ProfileSetup:
             return import_resume(pdf, target)
         import_resume(pdf, target, confirm_token=preview["confirm_token"])
         draft["resume"]["source"] = target.name
+        _prefill_resume_links(draft, preview["preview"])
         skills = {}
         for skill in [*draft.get("skills", []), *_resume_skills(preview["preview"])]:
             skills.setdefault(skill.casefold(), skill)
@@ -241,7 +364,7 @@ class ProfileSetup:
 
     def answer(self, field, answer):
         current = self.next_question()
-        if field is None or field != current.get("field"):
+        if current["status"] != "question" or field != current.get("field"):
             return current
         if answer is None or not answer.strip():
             return {**current, "fix": "Enter an answer or say skip."}
@@ -262,11 +385,11 @@ class ProfileSetup:
                     preview = None
             elif choice != "skip" and not (field == "skills" and choice == "keep"):
                 value = _parse_answer(field, value)
-                if field == "skills":
-                    draft["skills"] = value
-                else:
-                    section, key = field.split(".")
-                    draft.setdefault(section, {})[key] = value
+                *sections, key = field.split(".")
+                target = draft
+                for section in sections:
+                    target = target.setdefault(section, {})
+                target[key] = value
                 validate_profile(draft)
         except (OSError, ValueError) as error:
             fix = str(error).replace(f"Invalid profile:\nprofile.{field}: ", "")
@@ -277,13 +400,17 @@ class ProfileSetup:
         return self.next_question()
 
     def run(self, action, field, answer):
+        if action == "missing":
+            return self._missing()
+        if action == "edit":
+            return self._edit(field)
         if action == "start":
             return self.start()
         if action == "resume":
             return self._resume()
         if action in {"cancel", "restart"}:
             self.draft_path.unlink(missing_ok=True)
-            self.draft = self.original = self.preview = None
+            self.draft = self.original = self.preview = self.edit_field = None
             if action == "restart":
                 return self._start_new()
             return {"status": "cancelled", "message": "Your draft was discarded."}
@@ -293,7 +420,15 @@ class ProfileSetup:
             return self.answer(field, answer)
         if self.index != len(QUESTIONS) or action != "save":
             return self.next_question()
-        result = self.app.save_profile(self.draft, original=self.original)
+        profile = deepcopy(self.draft)
+        preferences, moved = normalize_title_preferences(profile.get("preferences", {}))
+        if moved:
+            profile["preferences"] = preferences
+        result = self.app.save_profile(profile, original=self.original)
         self.draft_path.unlink(missing_ok=True)
-        self.draft = self.original = None
-        return {"status": "saved", **result, "next": "Call jobhunt doctor to check your setup."}
+        self.draft = self.original = self.edit_field = None
+        reply = {"status": "saved", **result, "next": "Call jobhunt doctor to check your setup."}
+        if moved:
+            reply["moved_to_levels"] = moved
+            reply["note"] = "Moved the listed level-only keywords from title keywords into levels."
+        return reply

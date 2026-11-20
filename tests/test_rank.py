@@ -9,6 +9,7 @@ import pytest
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
 from jobhunt.rank import build_review_prompt, rank_job
 from jobhunt.rank import review
+from jobhunt.service import JobHunt
 from jobhunt.sources import Job
 
 
@@ -159,6 +160,32 @@ def test_reported_titles_receive_normalized_or_family_credit(job, title, points,
     ranked = rank_job(replace(job, title=title, description=""), profile)
     assert ranked["score"] == points
     assert reason in ranked["reasons"]
+
+
+@pytest.mark.parametrize("keyword", ["intern", "internship", "co-op", "coop", "new grad", "entry level", "junior", "experienced"])
+def test_level_only_keywords_never_match_the_role(job, keyword):
+    profile = {"preferences": {"title_keywords": [keyword]}}
+    ranked = rank_job(replace(job, title=f"Talent Acceleration {keyword}"), profile)
+    assert not ranked["title_match"]
+
+
+def test_intern_keywords_select_related_co_ops_in_the_queue(tmp_path, job):
+    app = JobHunt(tmp_path)
+    app.init({"preferences": {
+        "title_keywords": ["software engineer intern", "data science intern", "machine learning intern", "co-op"],
+        "levels": ["intern", "co-op"],
+        "locations": ["Remote"],
+    }})
+    wanted = ["Software Engineering Co-op", "Data Science Co-op", "Machine Learning Co-op"]
+    unwanted = ["Talent Acceleration Co-op", "Sensor Characterization Co-op"]
+    app.store.save_jobs([
+        replace(job, id=f"greenhouse:acme:{i}", title=title)
+        for i, title in enumerate(wanted + unwanted)
+    ])
+    app.rank_jobs()
+    queue = app.get_queue()
+    assert {posting["title"] for posting in queue["jobs"]} == set(wanted)
+    assert queue["hidden_below_bar"] == 2
 
 
 @pytest.mark.parametrize(("keyword", "title"), [

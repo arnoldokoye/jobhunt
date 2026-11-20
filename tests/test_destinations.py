@@ -53,8 +53,9 @@ def test_apply_skill_checks_destination_and_stops_at_review():
     root = Path(__file__).resolve().parents[1]
     skill = (root / "agent/claude/skills/apply/SKILL.md").read_text()
     assert skill.index("check_destination") < skill.index("before filling")
-    assert "Repeat after every redirect" in skill
-    assert "get_resume_path" in skill
+    assert "Repeat after redirects" in skill
+    assert skill.index("prepare_application") < skill.index("Open the verified URL")
+    assert "file-upload tool" in skill and "resume_pdf_path" in skill
     assert "get_profile_facts" not in skill
     for policy in (skill, (root / "AGENTS.md").read_text()):
         assert "submit, apply, send, confirm, finish or complete" in policy

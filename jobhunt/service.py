@@ -36,6 +36,16 @@ _ATS = ("greenhouse", "lever", "ashby", "workday")
 _BOARD_OUTCOMES = ("complete", "filtered", "partial", "failed", "gone", "skipped_gone", "skipped_recent")
 
 
+def stale_scores_banner(unscored):
+    if unscored:
+        postings = "posting" if unscored == 1 else "postings"
+        return (
+            f"Scores are out of date for {unscored} {postings}. "
+            "Start a search with find_jobs, or they refresh in the background."
+        )
+    return None
+
+
 def _discovery_counts():
     return {provider: dict.fromkeys(("ok", "partial", "failed"), 0) for provider in _ATS}
 
@@ -107,7 +117,15 @@ class JobHunt:
                 raise ValueError("The profile changed during setup. Start setup again.") from exc
             finally:
                 path.unlink(missing_ok=True)
-        return {"profile": str(self.profile_path), "database": str(self.store.path)}
+        result = {"profile": str(self.profile_path), "database": str(self.store.path)}
+        try:
+            if self.store.jobs_needing_scores(ranking_profile_hash(self.profile()), after=None, limit=1):
+                from jobhunt.search_runs import start_rescore
+
+                result["rescore"] = start_rescore(self)
+        except (OSError, sqlite3.Error) as exc:
+            result["rescore"] = {"state": "failed", "last_error": str(exc)}
+        return result
 
     def _initialize_database(self):
         try:
@@ -385,10 +403,11 @@ class JobHunt:
         if listing and job_id is None:
             if not 1 <= limit <= 25 or offset < 0:
                 raise ValueError("Ranking page limit must be between 1 and 25 and offset nonnegative")
-            return store.rankings_page(
+            page = store.rankings_page(
                 profile_hash, limit=limit, offset=offset,
                 strict_locations=(profile.get("preferences") or {}).get("locations_strict", False),
             )
+            return {**page, "banner": stale_scores_banner(page["unscored"])}
         postings = store.jobs() if job_id is None else [store.get_job(job_id)]
         review = profile.get("llm_review")
         ranked = []
@@ -404,34 +423,40 @@ class JobHunt:
         return ranked
 
     def refresh_scores(self):
-        """Score new, changed and outdated postings after background discovery."""
+        """Score new, changed and outdated local postings."""
         profile = self.profile()
         profile_hash = ranking_profile_hash(profile)
-        after = None
+        after, saved = None, 0
         while postings := self.store.jobs_needing_scores(profile_hash, after=after, limit=250):
             scores = [(posting, rank_job(Job(**posting), profile)) for posting in postings]
             if ranking_profile_hash(self.profile()) != profile_hash:
-                return
-            self.store.save_scores(scores, profile_hash=profile_hash)
+                break
+            saved += len(self.store.save_scores(scores, profile_hash=profile_hash))
             after = postings[-1]["id"]
+        return saved
 
     def get_queue(self, limit=DEFAULT_QUEUE_LIMIT, *, offset=0):
         profile = self.profile()
         missing = missing_preferences(profile)
-        jobs, total, hidden = self.database().queue_page(
+        jobs, total, hidden, unscored = self.database().queue_page(
             limit, offset=offset, profile_hash=ranking_profile_hash(profile),
-            min_score=profile.get("preferences", {}).get("min_score", DEFAULT_MIN_SCORE),
+            min_score=profile.get("preferences", {}).get("min_score", DEFAULT_MIN_SCORE), count_unscored=True,
         )
         for job in jobs:
             job.update(posting_age_info(job["posted_at"]))
             if job["stale"]:
                 job["warnings"] = [STALE_WARNING]
+        banners = [stale_scores_banner(unscored)]
+        if missing:
+            banners.append("Set " + ", ".join(missing) + " in profile.yaml to rank by fit.")
         return {
             "heading": "Ranked postings (setup incomplete)" if missing else "Ranked postings",
-            "banner": "Set " + ", ".join(missing) + " in profile.yaml to rank by fit." if missing else None,
+            "banner": " ".join(filter(None, banners)) or None,
             "jobs": jobs,
             "total": total,
             "hidden_below_bar": hidden,
+            "scores_stale": unscored > 0,
+            "unscored": unscored,
         }
 
     def get_job(self, job_id, *, details=True):
@@ -524,6 +549,37 @@ class JobHunt:
     def check_destination(self, job_id, url):
         return verify_destination(self.get_job(job_id, details=False), url)
 
+    def prepare_application(self, job_id, url, ats=None):
+        from jobhunt.form_guard import get_page_guard_script
+
+        try:
+            destination = self.check_destination(job_id, url)
+            if destination["status"] != "verified":
+                return {"reason": destination["reason"]}
+            source = self.get_job(job_id, details=False)["source"]
+        except ValueError as exc:
+            return {"reason": str(exc)}
+        if ats is not None and ats != source:
+            return {"reason": "The requested ATS does not match the selected posting."}
+        profile = self.profile()
+        path = self._resume_pdf(profile)
+        return {
+            **destination,
+            "guard_script": get_page_guard_script(source),
+            "resume_pdf_path": str(path) if path else None,
+            "profile_gaps": self.application_gaps(profile),
+            "steps": [
+                "Open a new tab in the Chrome extension and verify the current destination.",
+                "Run the guard and require active: true and the banner.",
+                "Read enabled, visible fields and options, then call plan_answers.",
+                "Fill only items marked filled.",
+                "Upload the PDF at the verified resume input using the extension's file-upload tool. "
+                "If unavailable, give the person the exact PDF path.",
+                "Recheck the destination and re-run the guard after every navigation or step change.",
+                "List ASK_USER items with reasons and hand over before the final action.",
+            ],
+        }
+
     def plan_answers(self, fields, job_id=None):
         employer = self.get_job(job_id, details=False)["company"] if job_id is not None else None
         return plan_answers(fields, self.profile(), employer=employer)
@@ -569,6 +625,11 @@ class JobHunt:
         path = self._resume_pdf(self.profile())
         return {"status": "ready" if path else "missing_pdf", "path": str(path) if path else None}
 
+    def application_gaps(self, profile):
+        from jobhunt.profile.setup import missing_application_fields
+
+        return missing_application_fields(profile, has_pdf=self._resume_pdf(profile) is not None)
+
     def doctor(self, *, connected=False):
         import shlex
         from contextlib import closing
@@ -597,7 +658,11 @@ class JobHunt:
             if missing:
                 report["profile"]["fix"] = "Ask jobhunt to run profile setup and provide the missing details."
 
-        report["resume_pdf"] = {"ok": self._resume_pdf(profile) is not None}
+        missing = self.application_gaps(profile)
+        report["forms_will_ask"] = {"missing": missing}
+        if missing:
+            report["forms_will_ask"]["fix"] = "Use setup_profile with action edit to answer a missing field."
+        report["resume_pdf"] = {"ok": "resume.pdf" not in missing}
         if not report["resume_pdf"]["ok"]:
             report["resume_pdf"]["fix"] = (
                 "Set Resume PDF to an existing PDF in the Claude extension settings or change the --resume path."

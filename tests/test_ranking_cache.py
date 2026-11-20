@@ -52,7 +52,7 @@ def test_match_floor_and_score_distribution_for_1000_postings(tmp_path):
     app.store.save_jobs(postings)
     rankings = app.rank_jobs()
     assert Counter((item["score"] // 10) * 10 for item in rankings) == {
-        0: 225, 10: 100, 20: 225, 30: 50, 40: 125, 60: 225, 70: 25, 80: 25,
+        0: 225, 10: 75, 20: 200, 30: 75, 40: 75, 50: 50, 60: 200, 70: 50, 80: 50,
     }
     queue = app.get_queue(1000)
     assert queue["total"] == queue["hidden_below_bar"] == 500
@@ -65,7 +65,7 @@ def test_match_floor_and_score_distribution_for_1000_postings(tmp_path):
     assert app.rank_jobs(listing=True)["unscored"] == 1000
     app.refresh_scores()
     queue = app.get_queue(1000)
-    assert queue["total"] == 275 and queue["hidden_below_bar"] == 725
+    assert queue["total"] == 300 and queue["hidden_below_bar"] == 700
     assert all(job["ranking"]["score"] >= 50 for job in queue["jobs"])
 
 
@@ -84,8 +84,13 @@ def test_legacy_scores_are_stale_and_single_job_can_use_review(tmp_path, monkeyp
         conn.execute("DROP TABLE scores")
         conn.execute("CREATE TABLE scores (job_id TEXT PRIMARY KEY, score REAL NOT NULL, details TEXT NOT NULL)")
         conn.execute("INSERT INTO scores VALUES (?,99,'{}')", (job.id,))
-    assert app.rank_jobs(listing=True) == {"jobs": [], "total": 0, "scores_stale": True, "unscored": 1}
-    assert app.get_queue()["jobs"] == []
+    page = app.rank_jobs(listing=True)
+    assert page["jobs"] == [] and page["total"] == 0
+    assert page["scores_stale"] and page["unscored"] == 1
+    assert page["banner"].startswith("Scores are out of date for 1 posting.")
+    queue = app.get_queue()
+    assert queue["jobs"] == [] and queue["scores_stale"] and queue["unscored"] == 1
+    assert queue["banner"] == page["banner"]
 
     def review_job(job, profile, *, review):
         assert review == "codex"
@@ -96,6 +101,7 @@ def test_legacy_scores_are_stale_and_single_job_can_use_review(tmp_path, monkeyp
     assert ranked["review"] == {"fixture": True}
     page = app.rank_jobs(listing=True)
     assert not page["scores_stale"] and page["unscored"] == 0
+    assert page["banner"] is None
     assert page["jobs"] == [ranked]
 
 

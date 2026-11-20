@@ -75,3 +75,18 @@ preferences: {role_families: [Software Engineering], levels: [intern]}
     assert profile["standing_answers"]["salary_text"] == "USD 90,000 per year"
     legacy = {"work_authorization": {"authorized": True}, "standing_answers": {"worked_here_before": False}}
     assert validate_profile(legacy) == legacy
+
+
+def test_profile_loading_moves_standalone_level_keywords(tmp_path):
+    path = tmp_path / "profile.yaml"
+    content = (
+        "preferences:\n"
+        "  title_keywords: [Software Engineer Intern, internship, CO-OP, coop, new grad, entry level, junior, experienced]\n"
+        "  levels: [intern]\n"
+    )
+    path.write_text(content, encoding="utf-8")
+    assert load_profile(path)["preferences"] == {
+        "title_keywords": ["Software Engineer Intern"],
+        "levels": ["intern", "co-op", "new grad", "experienced"],
+    }
+    assert path.read_text(encoding="utf-8") == content

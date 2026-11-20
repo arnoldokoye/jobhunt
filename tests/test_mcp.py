@@ -45,12 +45,17 @@ def test_stdio_server_tool_contract(tmp_path):
     async def check_server():
         async with stdio_client(parameters) as (reader, writer):
             async with ClientSession(reader, writer) as session:
-                await session.initialize()
+                instructions = (await session.initialize()).instructions
+                assert len(instructions) < 2500
+                assert re.search(
+                    r"prepare_application.*new tab.*guard function.*plan_answers.*file-upload tool.*"
+                    r"re-run the guard.*List ASK_USER.*Hand over", instructions, re.S,
+                )
                 tools = (await session.list_tools()).tools
                 assert {tool.name for tool in tools} == {
                     "find_jobs", "search_status", "rank_jobs", "get_queue", "get_job", "plan_answers",
                     "log_applied", "log_outcome", "get_stats", "get_profile_facts",
-                    "check_destination", "get_resume_path", "fill_form",
+                    "check_destination", "prepare_application", "get_resume_path", "fill_form",
                     "import_resume", "tailor_resume", "list_contacts", "log_outreach", "outreach_due",
                     "add_contact", "import_linkedin_connections", "contacts_for_job", "outreach_report",
                     "setup_profile", "doctor", "setup_browser",
@@ -86,7 +91,16 @@ def test_stdio_server_tool_contract(tmp_path):
                 assert await call("get_resume_path", args) == {
                     "status": "ready", "path": str(tmp_path / "resume.pdf"),
                 }
+                prepared = await call("prepare_application", args)
+                assert prepared["status"] == "verified"
+                assert prepared["guard_script"] == get_page_guard_script("greenhouse")
+                assert prepared["resume_pdf_path"] == str(tmp_path / "resume.pdf")
+                assert "links.linkedin" in prepared["profile_gaps"]
+                assert "resume.pdf" not in prepared["profile_gaps"]
+                assert len(prepared["steps"]) == 7
                 redirect = {**args, "url": "https://example.org/form"}
+                assert set(await call("prepare_application", redirect)) == {"reason"}
+                assert set(await call("prepare_application", {**args, "ats": "ashby"})) == {"reason"}
                 assert (await call("check_destination", redirect))["status"] == "needs_user_check"
                 assert await call("get_resume_path", redirect) == {
                     "status": "needs_user_check", "path": None,
@@ -198,6 +212,23 @@ def test_stdio_server_tool_contract(tmp_path):
 
     asyncio.run(asyncio.wait_for(check_server(), timeout=15))
     assert app.get_stats()["applications"] == 1
+
+
+def test_prepare_application_uses_desktop_resume_override_without_resume_profile(tmp_path):
+    pdf = tmp_path / "chosen resume.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n")
+    app = JobHunt(tmp_path / "home", resume_override=str(pdf))
+    app.init({"resume": {}})
+    url = "https://jobs.ashbyhq.com/invented/role"
+    app.store.save_jobs([Job("role", "ashby", "Invented Toolworks", "Software Intern", "", url, "")])
+    result = app.prepare_application("role", url + "/application")
+    assert result["resume_pdf_path"] == str(pdf)
+    assert result["guard_script"] == get_page_guard_script("ashby")
+    assert "resume.pdf" not in result["profile_gaps"]
+    pdf.unlink()
+    result = app.prepare_application("role", url)
+    assert result["resume_pdf_path"] is None
+    assert "resume.pdf" in result["profile_gaps"]
 
 
 def test_job_pages_are_sorted_and_have_offsets(tmp_path):
