@@ -1,6 +1,7 @@
 import json
 import sys
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -124,6 +125,10 @@ def test_demo_scores_observed_matches_and_explains_mismatches(job):
 
 @pytest.mark.parametrize(("level", "title", "points"), [
     ("intern", "Research Co-op", 25),
+    ("intern", "Research Coop", 25),
+    ("co-op", "Research Co-op", 25),
+    ("co-op", "Research Coop", 25),
+    ("co-op", "Research Intern", 0),
     ("new grad", "Junior Engineer", 25),
     ("experienced", "Senior Engineer", 25),
     ("experienced", "Engineer II", 25),
@@ -139,6 +144,65 @@ def test_candidate_level_requires_observed_match(job, level, title, points):
 def test_role_families_alias_matches_the_title(job):
     result = rank_job(job, {"preferences": {"role_families": ["software engineering"]}})
     assert result["score"] == 30
+
+
+@pytest.mark.parametrize(("title", "points", "reason"), [
+    ("Software Engineering Intern", 30, "Matching title keywords: software engineer intern"),
+    ("Data Analyst Intern", 18, "Related title role families: data"),
+    ("Analytics Engineer Intern", 18, "Related title role families: data"),
+    ("Marketing Intern", 0, "No target role family observed in the title."),
+])
+def test_reported_titles_receive_normalized_or_family_credit(job, title, points, reason):
+    profile = {"preferences": {
+        "title_keywords": ["software engineer intern", "data science intern", "data engineer intern"],
+    }}
+    ranked = rank_job(replace(job, title=title, description=""), profile)
+    assert ranked["score"] == points
+    assert reason in ranked["reasons"]
+
+
+@pytest.mark.parametrize(("keyword", "title"), [
+    ("analytics intern", "Analysis Internship"),
+    ("software developer intern", "Software Development Intern"),
+    ("data scientist intern", "Data Science Intern"),
+    ("ML engineer", "Machine Learning Engineering"),
+    ("AI engineer", "Artificial Intelligence Engineer"),
+    ("SWE intern", "Software Engineering Intern"),
+])
+def test_title_aliases_receive_full_credit(job, keyword, title):
+    profile = {"preferences": {"title_keywords": [keyword]}}
+    assert rank_job(replace(job, title=title, description=""), profile)["score"] == 30
+
+
+@pytest.mark.parametrize(("keyword", "title", "family"), [
+    ("software engineer", "Software Development Intern", "software"),
+    ("machine learning engineer", "AI Research Scientist", "ML/AI"),
+    ("analytics engineer", "Product Analyst", "analytics"),
+])
+def test_sibling_role_families_explain_partial_credit(job, keyword, title, family):
+    profile = {"preferences": {"title_keywords": [keyword]}}
+    ranked = rank_job(replace(job, title=title, description=""), profile)
+    assert ranked["score"] == 18
+    assert any(family in reason for reason in ranked["reasons"] if "Related title" in reason)
+
+
+def test_stale_penalty_uses_posting_date_and_preserves_first_seen(job, profile):
+    now = datetime.now(timezone.utc)
+    recent_date = (now - timedelta(days=179)).isoformat()
+    old_date = "2023-06-15T09:00:00+00:00"
+    first_seen = now.isoformat()
+    fresh = rank_job(replace(job, posted_at=recent_date, first_seen=first_seen), profile)
+    stale = rank_job(replace(job, posted_at=old_date, first_seen=first_seen), profile)
+    unknown = rank_job(replace(job, first_seen=old_date), profile)
+    assert stale["score"] == fresh["score"] - 25
+    assert stale["stale"] is True
+    assert stale["posted_at"] == old_date
+    assert stale["first_seen"] == first_seen
+    assert stale["posting_age_days"] > 180
+    assert stale["warnings"] == ["possibly reposted or stale: check it is open"]
+    assert fresh["stale"] is False
+    assert unknown["stale"] is False
+    assert unknown["posting_age_days"] is None
 
 
 def test_unknown_profile_facts_are_not_knockouts(job):
@@ -343,3 +407,12 @@ def test_only_outside_locations_lose_points_and_strict_preference_vetoes(job, pr
     assert rank_job(replace(job, location="Zurich, Switzerland (not remote)"), profile)["vetoes"]
     for location in ("", "2 Locations", "Zurich, Switzerland; New York, NY", "Remote"):
         assert not rank_job(replace(job, location=location), profile)["vetoes"]
+
+
+@pytest.mark.parametrize("location", ["Toronto, Canada", "Mexico City, Mexico"])
+def test_strict_location_excludes_outside_list_but_allows_remote(job, profile, location):
+    profile["preferences"].update(locations=["New York", "San Francisco", "Remote"], locations_strict=True)
+    assert rank_job(replace(job, location=location), profile)["vetoes"] == [
+        {"code": "location_outside_list", "quote": location},
+    ]
+    assert not rank_job(replace(job, location="Remote"), profile)["vetoes"]

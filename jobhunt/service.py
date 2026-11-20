@@ -21,7 +21,7 @@ import yaml
 from jobhunt.answers import plan_answers
 from jobhunt.people import DEFAULT_WEEKLY_INVITE_CAP, load_company_aliases, read_linkedin_connections
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
-from jobhunt.rank import rank_job
+from jobhunt.rank import STALE_WARNING, location_fit, posting_age_info, rank_job
 from jobhunt.sources import (
     DEFAULT_TIME_BUDGET, DEFAULT_WORKERS, MAX_WORKERS, RUN_BUDGET_REACHED, WORKDAY_BUDGET_REACHED,
     WORKDAY_RATE_LIMITED, BoardFetchError, DiscoveryBudget, Job, board_key, load_boards,
@@ -132,9 +132,10 @@ class JobHunt:
         self, search="", boards_path=None, *, ats=None, limit_boards=None,
         workers=DEFAULT_WORKERS, board_timeout=None, since_hours=None, progress=None,
         refresh_hours=DEFAULT_REFRESH_HOURS, full=False, time_budget=DEFAULT_TIME_BUDGET,
-        started_at=None,
+        started_at=None, run_id=None, report=None,
     ):
-        budget = DiscoveryBudget(time_budget) if started_at is None else DiscoveryBudget(time_budget, started_at)
+        arguments = {} if started_at is None else {"started_at": started_at}
+        budget = DiscoveryBudget(time_budget, background=run_id is not None, **arguments)
         response = Queue(maxsize=1)
 
         def run():
@@ -142,7 +143,7 @@ class JobHunt:
                 response.put(self._find_jobs(
                     budget, search, boards_path, ats=ats, limit_boards=limit_boards,
                     workers=workers, board_timeout=board_timeout, since_hours=since_hours,
-                    progress=progress, refresh_hours=refresh_hours, full=full,
+                    progress=progress, refresh_hours=refresh_hours, full=full, run_id=run_id, report=report,
                 ))
             except Exception as exc:
                 response.put(exc)
@@ -162,7 +163,7 @@ class JobHunt:
         return discovery_timeout_result(budget.elapsed())
 
     def _find_jobs(self, budget, search, boards_path, *, ats, limit_boards, workers,
-                   board_timeout, since_hours, progress, refresh_hours, full):
+                   board_timeout, since_hours, progress, refresh_hours, full, run_id, report):
         run_started_at = datetime.now(timezone.utc).isoformat()
         store = self.database(budget=budget)
         catalog = load_boards(boards_path)
@@ -191,106 +192,157 @@ class JobHunt:
         workers = min(workers, MAX_WORKERS)
         outcomes = dict.fromkeys(_BOARD_OUTCOMES, 0)
         per_ats = _discovery_counts()
+        planned = dict.fromkeys(_ATS, 0)
+        skipped = dict.fromkeys(_ATS, 0)
+        deferred = dict.fromkeys(_ATS, 0)
         gone = {(row["ats"], row["slug"]) for row in store.gone_boards()}
-        preferences = {}
-        if any(board["ats"] == "workday" for board in boards) and self.profile_path.is_file():
-            preferences = self.profile().get("preferences") or {}
+        last_searches = store.board_search_times()
+        has_workday = any(board["ats"] == "workday" for board in boards)
+        pending = {slug: index for index, slug in enumerate(store.pending_workday())} if has_workday else {}
+        preferences = self.profile().get("preferences") or {} if has_workday and self.profile_path.is_file() else {}
         favorite_names = {name.strip().casefold() for name in preferences.get("favorite_companies") or []}
-        favorites = set()
+        new_grad = any(level.strip().casefold() == "new grad" for level in preferences.get("levels") or [])
         active_boards = []
         workday_boards = {}
+        workday_scopes = {}
+        favorites = set()
+        eligible_workday = 0
+        cached = store.recent_workday_scans(recent_since) if has_workday and recent_since and not full and not run_id else {}
+        jobs = {}
+        issues = []
+        last_error = None
+
+        def add_job(item):
+            jobs.setdefault(item["id"], {key: value for key, value in item.items() if key != "description"})
+
+        seen_boards = set()
         for board in boards:
-            provider, slug = board_key(board)
+            key = board_key(board)
+            if key in seen_boards:
+                continue
+            seen_boards.add(key)
+            provider, slug = key
             if provider == "workday" and (
                 board["company"].strip().casefold() in favorite_names
                 or slug.split("/")[0].casefold() in favorite_names
             ):
                 favorites.add(slug)
-            if (provider, slug) in gone and not (provider == "workday" and slug in favorites):
+            if key in gone and not (provider == "workday" and slug in favorites):
                 outcomes["skipped_gone"] += 1
-            elif provider == "workday":
-                workday_boards.setdefault(slug, board)
-                if full:
-                    active_boards.append(board)
-            else:
-                active_boards.append(board)
-        rotation_size = 0
-        if workday_boards:
-            pending = {slug: index for index, slug in enumerate(store.pending_workday())}
-            if full:
-                if pending:
-                    ordered_workday = iter(sorted(
-                        (board for board in active_boards if board["ats"] == "workday"),
-                        key=lambda board: pending.get(board_key(board)[1], len(pending)),
-                    ))
-                    active_boards = [next(ordered_workday) if board["ats"] == "workday" else board
-                                     for board in active_boards]
-            else:
-                history = store.workday_history()
-                # Break success ties by oldest attempt so persistently failing boards
-                # take turns after boards deferred by an earlier run.
-                ordered = sorted(workday_boards, key=lambda slug: (
-                    pending.get(slug, len(pending)), history.get(slug, ("", "")),
-                ))
-                rotation_size = math.ceil(len(workday_boards) / 4)
-                selected = set(ordered[:rotation_size]) | favorites
-                active_boards.extend(workday_boards[slug] for slug in ordered if slug in selected)
-        if limit_boards is not None:
-            if limit_boards < 1:
-                raise ValueError("Board limit must be positive")
-            active_boards = active_boards[:limit_boards]
-        has_workday = any(board["ats"] == "workday" for board in active_boards)
-        new_grad = any(level.strip().casefold() == "new grad" for level in preferences.get("levels") or [])
-        workday_scopes = {}
-        cached = store.recent_workday_scans(recent_since) if has_workday and recent_since and not full else {}
-        scan_boards = []
-        jobs = {}
-
-        def add_job(job):
-            item = asdict(job)
-            del item["description"]
-            jobs.setdefault(job.id, item)
-
-        for board in active_boards:
-            provider, slug = board_key(board)
+                skipped[provider] += 1
+                continue
             if provider == "workday":
-                scope = json.dumps([search.strip(), new_grad, since_hours, bool(board.get("favorite"))])
-                workday_scopes[slug] = scope
-                if slug not in favorites and (slug, scope) in cached:
+                eligible_workday += 1
+                workday_scopes[slug] = json.dumps([search.strip(), new_grad, since_hours, bool(board.get("favorite"))])
+            if not full and recent_since and last_searches.get(key, "") >= recent_since:
+                if provider != "workday" or slug not in pending:
                     outcomes["skipped_recent"] += 1
-                    for job in cached[slug, scope]:
+                    skipped[provider] += 1
+                    for job in cached.get((slug, workday_scopes.get(slug)), []):
                         if cutoff and job.posted_at and datetime.fromisoformat(job.posted_at) + timedelta(days=1) <= cutoff:
                             continue
-                        add_job(job)
+                        add_job(asdict(job))
                     continue
-            scan_boards.append(board)
-        limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
-        refreshes = []
-        if scan_boards:
-            with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
-                refreshes = refresh_boards(
-                    client, scan_boards, search=search, workers=workers, new_grad=new_grad,
-                    board_timeout=board_timeout, since_hours=since_hours, progress=progress, budget=budget,
+            if provider == "workday":
+                workday_boards[slug] = board
+            else:
+                active_boards.append(board)
+
+        def last_search(board):
+            return last_searches.get(board_key(board), "")
+
+        active_boards.sort(key=last_search)
+        ordered_workday = sorted(workday_boards, key=lambda slug: (
+            pending.get(slug, len(pending)), last_searches.get(("workday", slug), ""),
+        ))
+        rotation_size = 0
+        if ordered_workday and not full:
+            rotation_size = min(len(ordered_workday), math.ceil(eligible_workday / 4))
+            selected = set(ordered_workday[:rotation_size]) | favorites
+            ordered_workday = [slug for slug in ordered_workday if slug in selected]
+
+        workday = [workday_boards[slug] for slug in ordered_workday]
+        scan_boards = active_boards + workday
+        if limit_boards is not None or run_id is not None:
+            # Let each ATS reach the global cap by age while preserving the
+            # relative order of Workday's deferred boards.
+            workday_order = iter(workday)
+            scan_boards = [next(workday_order) if board["ats"] == "workday" else board
+                           for board in sorted(scan_boards, key=last_search)]
+        if limit_boards is not None:
+            if type(limit_boards) is not int or limit_boards < 1:
+                raise ValueError("Board limit must be positive")
+            scan_boards = scan_boards[:limit_boards]
+        planned_workday_scopes = {}
+        for board in scan_boards:
+            planned[board["ats"]] += 1
+            if board["ats"] == "workday":
+                _, slug = board_key(board)
+                planned_workday_scopes[slug] = workday_scopes[slug]
+
+        def publish():
+            if report is not None:
+                report(
+                    per_ats={
+                        provider: {
+                            **counts, "boards_done": sum(counts.values()), "boards_planned": planned[provider],
+                            "deferred": deferred[provider], "skipped": skipped[provider],
+                        }
+                        for provider, counts in per_ats.items()
+                    },
+                    boards_done=sum(sum(counts.values()) for counts in per_ats.values()),
+                    boards_deferred=sum(deferred.values()), jobs_found=len(jobs),
+                    last_error=last_error,
                 )
-        issues = []
-        for refresh in refreshes:
+
+        def persist(refresh):
+            saved = store.save_refreshes([refresh], workday_scopes=planned_workday_scopes, budget=budget,
+                                         run_id=run_id, link_legacy=False)
+            for item in saved.values():
+                add_job(item)
+
+        def issue(refresh):
+            return {"ats": refresh.ats, "slug": refresh.slug, "status": refresh.status, "reason": refresh.reason}
+
+        def record_partial(refresh):
+            nonlocal last_error
+            if refresh.jobs:
+                persist(refresh)
+            last_error = issue(refresh)
+            publish()
+
+        def record(done, total, refresh):
+            nonlocal last_error
+            persist(refresh)
             outcomes[refresh.status] += 1
             count_as = {"complete": "ok", "filtered": "ok", "gone": "failed"}.get(refresh.status, refresh.status)
             per_ats[refresh.ats][count_as] += 1
             if refresh.status in {"partial", "failed", "gone"}:
-                issues.append({
-                    "ats": refresh.ats, "slug": refresh.slug, "status": refresh.status,
-                    "reason": refresh.reason,
-                })
-            for job in refresh.jobs:
-                add_job(job)
-        deferred = dict.fromkeys(_ATS, 0)
+                last_error = issue(refresh)
+                issues.append(last_error)
+            publish()
+            if progress is not None:
+                progress(done, total, refresh)
+
+        publish()
+        limits = httpx.Limits(max_connections=workers, max_keepalive_connections=workers)
+        refreshes = []
+        if scan_boards:
+            store.link_legacy_boards((board_key(board) for board in scan_boards), budget=budget)
+            with httpx.Client(timeout=12.0, limits=limits, trust_env=False) as client:
+                refreshes = refresh_boards(
+                    client, scan_boards, search=search, workers=workers, new_grad=new_grad,
+                    board_timeout=board_timeout, since_hours=since_hours, progress=record, budget=budget,
+                    partial_progress=record_partial,
+                )
         for provider, _ in budget.deferred:
             deferred[provider] += 1
-        rotation = (run_started_at, workday_scopes, {
+        publish()
+        rotation = (run_started_at, planned_workday_scopes, {
             slug for provider, slug in budget.deferred if provider == "workday"
-        }) if workday_scopes else None
-        store.save_refreshes(refreshes, workday_scopes=workday_scopes, per_ats=per_ats, rotation=rotation, budget=budget)
+        }) if planned_workday_scopes else None
+        store.save_refreshes([], per_ats=per_ats, rotation=rotation, budget=budget,
+                             deferred_attempts=budget.deferred_attempts())
         coverage = _workday_coverage(_workday_slugs(catalog), store.workday_history())
         elapsed = budget.elapsed()
         reasons = set(budget.deferred.values())
@@ -302,7 +354,8 @@ class JobHunt:
         if WORKDAY_BUDGET_REACHED in reasons:
             summary.append(f"{WORKDAY_BUDGET_REACHED}.")
         if budget.workday_rate_limited:
-            summary.append(f"{WORKDAY_RATE_LIMITED}.")
+            summary.append("Workday throttled requests, so the search continued with backoff."
+                           if run_id else f"{WORKDAY_RATE_LIMITED}.")
         if deferred["workday"]:
             summary.append(f"{deferred['workday']:,} unfinished Workday boards have priority in the next rotation.")
         other_deferred = sum(deferred.values()) - deferred["workday"]
@@ -325,23 +378,50 @@ class JobHunt:
             "workday_coverage": _workday_coverage(_workday_slugs(load_boards(boards_path)), store.workday_history()),
         }
 
-    def rank_jobs(self, job_id=None):
+    def rank_jobs(self, job_id=None, *, listing=False):
         store = self.database()
         profile = self.profile()
         postings = store.jobs() if job_id is None else [store.get_job(job_id)]
-        review = profile.get("llm_review")
+        batch = listing and job_id is None
+        review = None if batch else profile.get("llm_review")
         ranked = []
+        pending_scores = []
         for posting in postings:
             if review:
                 posting = self._with_workday_detail(store, posting)
             result = rank_job(Job(**posting), profile, review=review)
-            store.save_score(posting, result)
-            ranked.append({"id": posting["id"], **result})
+            if batch:
+                pending_scores.append((posting, result))
+                if any(veto["code"] == "location_outside_list" for veto in result["vetoes"]):
+                    continue
+            else:
+                store.save_score(posting, result)
+            item = {"id": posting["id"], **result}
+            if listing:
+                item.update({key: posting[key] for key in ("title", "company", "location", "source", "url")})
+            ranked.append(item)
+        if batch:
+            saved = store.save_scores(pending_scores)
+            ranked = [item for item in ranked if item["id"] in saved]
         return ranked
 
-    def get_queue(self, limit=DEFAULT_QUEUE_LIMIT):
-        missing = missing_preferences(self.profile())
-        jobs, total = self.database().queue_page(limit, recent=bool(missing))
+    def get_queue(self, limit=DEFAULT_QUEUE_LIMIT, *, offset=0):
+        profile = self.profile()
+        missing = missing_preferences(profile)
+        preferences = profile.get("preferences", {})
+        locations = preferences.get("locations") or []
+        location_allowed = None
+        if preferences.get("locations_strict") and locations:
+            def location_allowed(location):
+                return not location_fit(location, locations)[1]
+
+        jobs, total = self.database().queue_page(
+            limit, recent=bool(missing), offset=offset, location_allowed=location_allowed,
+        )
+        for job in jobs:
+            job.update(posting_age_info(job["posted_at"]))
+            if job["stale"]:
+                job["warnings"] = [STALE_WARNING]
         return {
             "heading": "Recent postings (setup incomplete)" if missing else "Ranked postings",
             "banner": "Set " + ", ".join(missing) + " in profile.yaml to rank by fit." if missing else None,
@@ -482,7 +562,10 @@ class JobHunt:
         path = self._resume_pdf(self.profile())
         return {"status": "ready" if path else "missing_pdf", "path": str(path) if path else None}
 
-    def doctor(self):
+    def doctor(self, *, connected=False):
+        import shlex
+        from contextlib import closing
+
         from jobhunt.browser_setup import INSTALL_FIX, check_browser_setup, chromium_installed
         from jobhunt.tailor.source import parse_source
 
@@ -524,23 +607,49 @@ class JobHunt:
             }
         else:
             report["resume_source"] = {"ok": True}
-        try:
-            with self.database().connect() as db:
-                ok = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-        except (ValueError, OSError, sqlite3.Error):
-            ok = False
-        report["database"] = {"ok": ok}
-        if not ok:
-            report["database"]["fix"] = (
-                "Check that your jobhunt folder is writable and ask jobhunt to set up your profile."
-                if not self.store.path.exists() else
-                "Check that your jobhunt folder is writable. If the tracker still fails, ask your tester contact for help."
+        path = self.store.path
+        parent = next(folder for folder in path.parents if folder.exists())
+        if not parent.is_dir():
+            database = {"ok": False, "fix": "Choose a jobhunt home folder. A file is blocking that path."}
+        elif not os.access(parent, os.W_OK | os.X_OK):
+            database = {"ok": False, "fix": f"The database folder is not writable: {parent}"}
+        elif not path.exists():
+            database = {"ok": False, "fix": "The database is created during profile setup."}
+        elif not path.is_file():
+            database = {"ok": False, "fix": "The database path is occupied by a folder."}
+        elif not os.access(path, os.W_OK):
+            database = {"ok": False, "fix": f"The database file is not writable: {path}"}
+        else:
+            try:
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                    ok = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            except sqlite3.Error:
+                ok = False
+            database = {"ok": ok}
+            if not ok:
+                database["fix"] = "Check the local tracker file or ask your tester contact for help."
+        report["database"] = database
+        client = os.environ.get("JOBHUNT_CLIENT")
+        if connected or client in {"claude-desktop", "codex-desktop", "codex"}:
+            report["mcp"] = {"status": "connected in this app"}
+            if client:
+                report["mcp"]["client"] = client
+        else:
+            report["mcp"] = {
+                engine: {"cli_on_path": shutil.which(engine) is not None,
+                         "registration_hint": f"{engine} mcp add jobhunt -- jobhunt mcp"}
+                for engine in ("claude", "codex")
+            }
+        command = [str(Path(sys.executable).absolute()), "-m", "jobhunt", "--home", str(self.home)]
+        if self.resume_override:
+            command.extend(["--resume", self.resume_override])
+        command.extend(["find", "--full", "--time-budget", "900"])
+        if os.name == "nt":
+            report["full_search_command"] = "& " + " ".join(
+                "'" + arg.replace("'", "''") + "'" for arg in command
             )
-        report["mcp"] = {
-            engine: {"cli_on_path": shutil.which(engine) is not None,
-                     "registration_hint": f"{engine} mcp add jobhunt -- jobhunt mcp"}
-            for engine in ("claude", "codex")
-        }
+        else:
+            report["full_search_command"] = shlex.join(command)
         report["browser"] = {"ok": chromium_installed()}
         if not report["browser"]["ok"]:
             report["browser"]["fix"] = INSTALL_FIX

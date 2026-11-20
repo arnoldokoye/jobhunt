@@ -256,6 +256,29 @@ def test_workday_time_budget_carries_unfinished_slice_to_front(clock, monkeypatc
     assert app.store.pending_workday() == []
 
 
+def test_background_workday_trickle_keeps_retrying_after_repeated_429_and_503(clock, monkeypatch):
+    monkeypatch.setattr(sources, "uniform", lambda low, high: (low + high) / 2)
+    targets = [board("workday", f"invented{i}/wd1/Careers") for i in range(22)]
+    started = []
+
+    def handler(request):
+        started.append(clock())
+        if len(started) <= 7:
+            return httpx.Response(429 if len(started) <= 6 else 503, headers={"Retry-After": "3600"})
+        return httpx.Response(200, json={"total": 0, "jobPostings": []})
+
+    budget = sources.DiscoveryBudget(160, background=True)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        completed = sources.refresh_boards(client, targets, workers=1, budget=budget)
+
+    assert budget.workday_rate_limited
+    assert started[:8] == [0, 20, 40, 60, 80, 100, 120, 140]
+    assert all(end - begin == 2.5 for begin, end in zip(started[7:], started[8:]))
+    assert any(result.status == "complete" for result in completed)
+    assert set(budget.deferred.values()) == {sources.RUN_BUDGET_REACHED}
+    assert sources.board_key(targets[-1]) in budget.deferred
+
+
 def test_run_deadline_returns_even_when_a_transport_does_not_finish():
     entered = Event()
     release = Event()

@@ -2,21 +2,25 @@
 
 import re
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 from jobhunt.untrusted import clean_text, is_suspicious
 
 from .review import build_review_prompt, run_review
+from .titles import compare_titles
 from .vetoes import eligibility
 
-__all__ = ["build_review_prompt", "rank_job"]
+__all__ = ["STALE_WARNING", "build_review_prompt", "location_fit", "posting_age_info", "rank_job"]
 
+_CO_OP = r"co[- ]?op"
 _LEVELS = {
-    "intern": r"\b(?:intern(?:ship)?|co[- ]?op)\b",
+    "intern": rf"\b(?:intern(?:ship)?|{_CO_OP})\b",
+    "co-op": rf"\b{_CO_OP}\b",
     "new grad": r"\b(?:entry[- ]level|junior|new grad(?:uate)?|early careers?)\b",
     "mid level": r"\bmid[- ](?:level|career)\b|\bi{2,3}\b",
     "senior": r"\b(?:senior|staff|principal|lead)\b",
 }
-_LEVEL_ALIASES = {"internship": "intern", "entry level": "new grad"}
+_LEVEL_ALIASES = {"internship": "intern", "entry level": "new grad", "coop": "co-op", "co op": "co-op"}
 _CLOSED = re.compile(
     r"(?:^|(?<=[.!?\n]))[ \t]*((?:we are )?no longer accepting applications|"
     r"applications are closed|(?:this |the )?(?:posting|position|job) "
@@ -25,6 +29,8 @@ _CLOSED = re.compile(
 )
 _NON_REMOTE = re.compile(r"\b(?:non[- ]|not\s+(?:a\s+)?|no\s+)remote\b", re.I)
 _LOCATION_SUMMARY = re.compile(r"(?:\d+|multiple|various)\s+locations?", re.I)
+_STALE_AFTER = timedelta(days=180)
+STALE_WARNING = "possibly reposted or stale: check it is open"
 
 
 def _contains(text, term):
@@ -57,6 +63,43 @@ def _level_matches(title, level):
     return _contains(title, level)
 
 
+def _location_fit(location, accepted_locations):
+    remote_location = _NON_REMOTE.sub("", location)
+    hits = [
+        term for term in accepted_locations
+        if _contains(remote_location if term.strip().casefold() == "remote" else location, term)
+    ]
+    observed = bool(location.strip() and not _LOCATION_SUMMARY.fullmatch(location.strip()))
+    return hits, bool(accepted_locations and not hits and observed)
+
+
+def location_fit(location, accepted_locations):
+    """Report accepted location matches and whether a posting names only other locations."""
+    sanitized, _ = _discard_instructions(location)
+    return _location_fit(sanitized, accepted_locations)
+
+
+def _posting_age(posted_at):
+    if not posted_at:
+        return None
+    try:
+        timestamp = datetime.fromisoformat(posted_at)
+    except ValueError:
+        return None
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    return max(datetime.now(timezone.utc) - timestamp, timedelta())
+
+
+def posting_age_info(posted_at):
+    """Calculate age from the source date, when the ATS supplied one."""
+    age = _posting_age(posted_at)
+    return {
+        "posting_age_days": age.days if age is not None else None,
+        "stale": age is not None and age > _STALE_AFTER,
+    }
+
+
 def rank_job(job, profile, *, review=None):
     """Score a posting on a 0–100 scale. Vetoes always set the score to zero."""
     title, suspicious_title = _discard_instructions(job.title)
@@ -73,10 +116,13 @@ def rank_job(job, profile, *, review=None):
 
     score = 0
     titles = preferences.get("title_keywords") or preferences.get("role_families") or []
-    title_hits = [term for term in titles if _contains(title, term)]
+    title_hits, related_families = compare_titles(title, titles)
     if title_hits:
         score += 30
         reasons.append("Matching title keywords: " + ", ".join(title_hits))
+    elif related_families:
+        score += 18
+        reasons.append("Related title role families: " + ", ".join(related_families))
     elif not titles:
         reasons.append("unknown: set preferences.title_keywords in profile")
     else:
@@ -93,17 +139,13 @@ def rank_job(job, profile, *, review=None):
         reasons.append("No target role level observed in the title.")
 
     locations = preferences.get("locations") or []
-    remote_location = _NON_REMOTE.sub("", location)
-    location_hits = [
-        term for term in locations
-        if _contains(remote_location if term.strip().casefold() == "remote" else location, term)
-    ]
+    location_hits, outside_locations = _location_fit(location, locations)
     if location_hits:
         score += 20
         reasons.append("Matching location: " + ", ".join(location_hits))
     elif not locations:
         reasons.append("unknown: set preferences.locations in profile")
-    elif location.strip() and not _LOCATION_SUMMARY.fullmatch(location.strip()):
+    elif outside_locations:
         reasons.append("location outside your list")
         if preferences.get("locations_strict"):
             vetoes.append({"code": "location_outside_list", "quote": location})
@@ -128,6 +170,12 @@ def rank_job(job, profile, *, review=None):
     else:
         reasons.append("No profile skills observed in the description.")
 
+    age_info = posting_age_info(job.posted_at)
+    if age_info["stale"]:
+        score = max(0, score - 25)
+        warnings.append(STALE_WARNING)
+        reasons.append("The posting's own date is more than 180 days old.")
+
     if vetoes:
         reasons.append("An explicit eligibility conflict or closed posting sets the score to zero.")
     result = {
@@ -137,6 +185,9 @@ def rank_job(job, profile, *, review=None):
         "warnings": warnings,
         "eligibility_review": eligibility_review,
         "suspicious": suspicious,
+        "posted_at": job.posted_at,
+        "first_seen": job.first_seen,
+        **age_info,
     }
     if review and not vetoes:
         sanitized = replace(job, title=title, location=location, description=description)

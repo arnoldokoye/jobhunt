@@ -38,11 +38,13 @@ def build_parser():
     find.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     find.add_argument("--since-hours", type=int, metavar="N", help="Keep Workday postings from the last N hours")
     find.add_argument("--refresh-hours", type=float, default=DEFAULT_REFRESH_HOURS, metavar="N",
-                      help="Opt in to reusing matching Workday results for N hours")
-    find.add_argument("--full", action="store_true", help="Scan all eligible Workday boards (may be rate-limited)")
+                      help="Skip boards searched in the last N hours")
+    find.add_argument("--full", action="store_true", help="Ignore refresh ages and scan all eligible boards")
     find.add_argument("--board-timeout", type=float, metavar="SECONDS", help="Override the board time budget")
     find.add_argument("--time-budget", type=float, default=DEFAULT_TIME_BUDGET, metavar="SECONDS",
                       help=f"Wall-clock budget for the run (default {DEFAULT_TIME_BUDGET:g} seconds)")
+    worker = commands.add_parser("_search_worker")
+    worker.add_argument("run_id")
     boards = commands.add_parser("boards", help="Inspect locally recorded board statuses")
     board_view = boards.add_mutually_exclusive_group(required=True)
     board_view.add_argument("--gone", action="store_true", help="List boards that returned HTTP 404")
@@ -183,22 +185,29 @@ def main(argv=None):
                 from jobhunt.browser_setup import setup_browser
 
                 result = setup_browser()
+            case "_search_worker":
+                from jobhunt.search_runs import run_worker
+
+                return run_worker(app, args.run_id)
             case "find":
+                from jobhunt.search_runs import foreground_search
+
                 if args.full and args.ats in {None, "workday"}:
                     print("Warning: a full Workday pass may be rate-limited.", file=sys.stderr, flush=True)
-                result = app.find_jobs(
-                    args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,
-                    workers=args.workers, board_timeout=args.board_timeout,
-                    since_hours=args.since_hours, progress=_progress, refresh_hours=args.refresh_hours, full=args.full,
-                    time_budget=args.time_budget,
-                )
+                with foreground_search(app):
+                    result = app.find_jobs(
+                        args.search, args.boards, ats=args.ats, limit_boards=args.limit_boards,
+                        workers=args.workers, board_timeout=args.board_timeout,
+                        since_hours=args.since_hours, progress=_progress, refresh_hours=args.refresh_hours, full=args.full,
+                        time_budget=args.time_budget,
+                    )
                 print(result["summary"], file=sys.stderr)
                 _print_coverage(result)
                 counts = result["boards"]
                 if counts["gone"]:
                     print(f"{counts['gone']} boards returned HTTP 404. See jobhunt boards --gone.", file=sys.stderr)
                 if counts["skipped_recent"]:
-                    print(f"Reused recent Workday results from {counts['skipped_recent']} boards.", file=sys.stderr)
+                    print(f"Skipped {counts['skipped_recent']} recently searched boards.", file=sys.stderr)
             case "boards":
                 if args.coverage:
                     result = app.board_coverage(args.boards)

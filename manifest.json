@@ -11,6 +11,7 @@
     "entry_point": "jobhunt/__main__.py",
     "mcp_config": {
       "command": "uv",
+      "env": {"JOBHUNT_CLIENT": "claude-desktop"},
       "args": [
         "run", "--directory", "${__dirname}", "jobhunt/__main__.py",
         "--home=${user_config.jobhunt_home}", "--resume=${user_config.resume_file}", "mcp"

@@ -46,7 +46,7 @@ Starting the chat in the unzipped folder loads `AGENTS.md` and its links to the 
 
 > Call jobhunt doctor and show me the result
 
-Doctor tells you what to set up next. For existing Chrome sign-ins, click **Add to Chrome** on the extension listing and sign in to the extension yourself. [ChatGPT for Chrome](https://chromewebstore.google.com/detail/chatgpt/hehggadaopoacecdllhhajmbjkdcmajg)
+Doctor confirms that Jobhunt is connected in this app and tells you what to set up next. It also prints the Terminal command for a full foreground search with your installed Python and home folder. For existing Chrome sign-ins, click **Add to Chrome** on the extension listing and sign in to the extension yourself. [ChatGPT for Chrome](https://chromewebstore.google.com/detail/chatgpt/hehggadaopoacecdllhhajmbjkdcmajg)
 
 Select **@Chrome** in a Codex chat to use the `chrome` extension backend. **@Browser** opens the separate in-app browser. The standard Chrome evaluator is read-only. Jobhunt uses its Chromium fallback when the extension session has no approved way to install the page guard. [OpenAI browser extension guide](https://learn.chatgpt.com/docs/chrome-extension)
 

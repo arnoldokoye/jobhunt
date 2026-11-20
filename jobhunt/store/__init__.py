@@ -55,10 +55,26 @@ CREATE TABLE IF NOT EXISTS jobs (
     location TEXT NOT NULL,
     url TEXT NOT NULL,
     description TEXT NOT NULL,
-    posted_at TEXT
+    posted_at TEXT,
+    first_seen TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_url ON jobs(url);
+CREATE TABLE IF NOT EXISTS search_sightings (
+    run_id TEXT NOT NULL,
+    job_id TEXT NOT NULL REFERENCES jobs(id),
+    is_new INTEGER NOT NULL,
+    score REAL,
+    result TEXT,
+    PRIMARY KEY (run_id, job_id)
+);
+CREATE INDEX IF NOT EXISTS search_sightings_rank ON search_sightings(run_id, score DESC, job_id);
 {_BOARD_REFRESHES_SCHEMA}
+CREATE TABLE IF NOT EXISTS deferred_board_attempts (
+    ats TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    PRIMARY KEY (ats, slug)
+);
 CREATE TABLE IF NOT EXISTS workday_scans (
     slug TEXT NOT NULL,
     scope TEXT NOT NULL,
@@ -230,10 +246,12 @@ def _invite_budget(conn, now, cap):
     }
 
 
-def _save_job(conn, job, *, preserve_unknown_fields=False):
+def _save_job(conn, job, *, preserve_unknown_fields=False, seen_at=None):
     previous = conn.execute("SELECT * FROM jobs WHERE id = ?", (job.id,)).fetchone()
     values = asdict(job)
+    values["first_seen"] = (previous["first_seen"] if previous is not None else None) or job.first_seen or seen_at
     if previous is not None:
+        values["posted_at"] = values["posted_at"] or previous["posted_at"]
         if job.source == "workday" and not values["description"]:
             values["description"] = previous["description"]
             if previous["description"] and (
@@ -243,20 +261,21 @@ def _save_job(conn, job, *, preserve_unknown_fields=False):
         if preserve_unknown_fields:
             if values["title"] == UNKNOWN_TITLE:
                 values["title"] = previous["title"]
-            for field in ("description", "location", "posted_at"):
+            for field in ("description", "location"):
                 if not values[field]:
                     values[field] = previous[field]
         if dict(previous) == values:
-            return
+            return values, False
         conn.execute("DELETE FROM scores WHERE job_id = ?", (job.id,))
     conn.execute(
-        """INSERT INTO jobs (id,source,company,title,location,url,description,posted_at)
-        VALUES (:id,:source,:company,:title,:location,:url,:description,:posted_at)
+        """INSERT INTO jobs (id,source,company,title,location,url,description,posted_at,first_seen)
+        VALUES (:id,:source,:company,:title,:location,:url,:description,:posted_at,:first_seen)
         ON CONFLICT(id) DO UPDATE SET source=excluded.source, company=excluded.company,
         title=excluded.title, location=excluded.location, url=excluded.url,
-        description=excluded.description, posted_at=excluded.posted_at""",
+        description=excluded.description, posted_at=excluded.posted_at, first_seen=excluded.first_seen""",
         values,
     )
+    return values, previous is None
 
 
 def _legacy_board(row):
@@ -299,7 +318,8 @@ class Store:
     def initialize(self, *, budget=None):
         with self.connect(budget=budget) as conn:
             conn.executescript(SCHEMA)
-            if _board_refresh_needs_upgrade(conn) or list(_missing_outreach_columns(conn)):
+            job_columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+            if _board_refresh_needs_upgrade(conn) or list(_missing_outreach_columns(conn)) or "first_seen" not in job_columns:
                 conn.execute("BEGIN IMMEDIATE")
                 if _board_refresh_needs_upgrade(conn):
                     conn.execute("ALTER TABLE board_refreshes RENAME TO board_refreshes_old")
@@ -311,20 +331,30 @@ class Store:
                     conn.execute("DROP TABLE board_refreshes_old")
                 for table, name, definition in list(_missing_outreach_columns(conn)):
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+                if "first_seen" not in {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}:
+                    conn.execute("ALTER TABLE jobs ADD COLUMN first_seen TEXT")
 
     def save_jobs(self, jobs):
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            seen_at = timestamp()
             for job in jobs:
-                _save_job(conn, job)
+                _save_job(conn, job, seen_at=seen_at)
 
     def save_refreshes(self, refreshes, *, workday_scopes=None, per_ats=None,
-                       rotation=None, budget=None):
+                       rotation=None, budget=None, run_id=None, link_legacy=True, deferred_attempts=None):
         """Record board results and deactivate only jobs missing from a complete read."""
-        if not refreshes and per_ats is None and rotation is None:
-            return
+        if not refreshes and per_ats is None and rotation is None and not deferred_attempts:
+            return {}
         with self.connect(budget=budget) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if deferred_attempts:
+                conn.executemany(
+                    """INSERT INTO deferred_board_attempts(ats,slug,started_at) VALUES (?,?,?)
+                    ON CONFLICT(ats,slug) DO UPDATE SET started_at=excluded.started_at
+                    WHERE excluded.started_at > deferred_board_attempts.started_at""",
+                    ((*board, started_at) for board, started_at in deferred_attempts.items()),
+                )
             if per_ats is not None:
                 conn.execute(
                     """INSERT INTO discovery_summary (id, per_ats) VALUES (1, ?)
@@ -347,21 +377,11 @@ class Store:
                      for position, slug in enumerate(planned)),
                 )
             if not refreshes:
-                return
-            targets = {(result.ats, result.slug) for result in refreshes}
-            legacy_rows = conn.execute(
-                """SELECT id, source, url FROM jobs j
-                WHERE NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)"""
-            ).fetchall()
-            for row in legacy_rows:
-                key = _legacy_board(row)
-                if key in targets:
-                    conn.execute(
-                        "INSERT INTO board_jobs (ats,slug,job_id) VALUES (?,?,?)",
-                        (*key, row["id"]),
-                    )
+                return {}
+            if link_legacy:
+                self._link_legacy_boards(conn, {(result.ats, result.slug) for result in refreshes})
 
-            saved = set()
+            saved = {}
             for result in refreshes:
                 key = (result.ats, result.slug)
                 cursor = conn.execute(
@@ -375,8 +395,12 @@ class Store:
                     continue
                 for job in result.jobs:
                     if job.id not in saved:
-                        _save_job(conn, job, preserve_unknown_fields=result.status == "partial")
-                        saved.add(job.id)
+                        values, created = _save_job(conn, job, preserve_unknown_fields=result.status == "partial",
+                                                    seen_at=result.started_at)
+                        saved[job.id] = values
+                        if run_id is not None:
+                            conn.execute("INSERT OR IGNORE INTO search_sightings (run_id,job_id,is_new) VALUES (?,?,?)",
+                                         (run_id, job.id, created))
                     conn.execute(
                         """INSERT INTO board_jobs (ats,slug,job_id,last_seen) VALUES (?,?,?,?)
                         ON CONFLICT(ats,slug,job_id) DO UPDATE SET
@@ -398,6 +422,61 @@ class Store:
                         (result.slug, workday_scopes[result.slug], result.started_at,
                          result.newest_posted_at, json.dumps([job.id for job in result.jobs])),
                     )
+            return saved
+
+    def _link_legacy_boards(self, conn, targets):
+        legacy_rows = conn.execute(
+            """SELECT id, source, url FROM jobs j
+            WHERE NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)"""
+        ).fetchall()
+        for row in legacy_rows:
+            key = _legacy_board(row)
+            if key in targets:
+                conn.execute("INSERT INTO board_jobs (ats,slug,job_id) VALUES (?,?,?)", (*key, row["id"]))
+
+    def link_legacy_boards(self, targets, *, budget=None):
+        with self.connect(budget=budget) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._link_legacy_boards(conn, set(targets))
+
+    def board_search_times(self):
+        with self.connect() as conn:
+            return {(row["ats"], row["slug"]): row["started_at"] for row in conn.execute(
+                """SELECT ats,slug,MAX(started_at) AS started_at FROM (
+                    SELECT ats,slug,started_at FROM board_refreshes
+                    UNION ALL SELECT ats,slug,started_at FROM deferred_board_attempts
+                ) GROUP BY ats,slug""",
+            )}
+
+    def search_sightings_count(self, run_id):
+        with self.connect() as conn:
+            return conn.execute("SELECT COUNT(*) FROM search_sightings WHERE run_id=?", (run_id,)).fetchone()[0]
+
+    def search_jobs(self, run_id):
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT j.*,s.is_new FROM search_sightings s JOIN jobs j ON j.id=s.job_id WHERE s.run_id=?",
+                (run_id,),
+            )
+            jobs = []
+            for row in rows:
+                posting = dict(row)
+                jobs.append((posting, bool(posting.pop("is_new"))))
+            return jobs
+
+    def save_search_rankings(self, run_id, results):
+        with self.connect() as conn:
+            conn.executemany("UPDATE search_sightings SET score=?,result=? WHERE run_id=? AND job_id=?", (
+                (result["ranking"]["score"], json.dumps(result), run_id, result["id"]) for result in results
+            ))
+
+    def search_rankings_page(self, run_id, *, limit, offset):
+        with self.connect() as conn:
+            where = "FROM search_sightings WHERE run_id=? AND score IS NOT NULL"
+            total = conn.execute(f"SELECT COUNT(*) {where}", (run_id,)).fetchone()[0]
+            rows = conn.execute(f"SELECT result {where} ORDER BY score DESC, job_id LIMIT ? OFFSET ?",
+                                (run_id, limit, offset))
+            return [json.loads(row["result"]) for row in rows], total
 
     def recent_workday_scans(self, since):
         """Load successful scoped listings, retaining empty results as cache hits."""
@@ -475,34 +554,55 @@ class Store:
             return dict(_find_job(conn, job_id))
 
     def save_score(self, job, result):
+        if not self.save_scores([(job, result)]):
+            raise ValueError("Posting changed during ranking. Run rank again.")
+
+    def save_scores(self, scores):
+        saved = set()
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            current = conn.execute("SELECT * FROM jobs WHERE id = ?", (job["id"],)).fetchone()
-            if current is None or dict(current) != job:
-                raise ValueError("Posting changed during ranking. Run rank again.")
-            conn.execute(
-                """INSERT INTO scores (job_id,score,details) VALUES (?,?,?)
-                ON CONFLICT(job_id) DO UPDATE SET score=excluded.score,details=excluded.details""",
-                (job["id"], result["score"], json.dumps(result)),
-            )
+            for job, result in scores:
+                current = conn.execute("SELECT * FROM jobs WHERE id = ?", (job["id"],)).fetchone()
+                if current is None or dict(current) != job:
+                    continue
+                conn.execute(
+                    """INSERT INTO scores (job_id,score,details) VALUES (?,?,?)
+                    ON CONFLICT(job_id) DO UPDATE SET score=excluded.score,details=excluded.details""",
+                    (job["id"], result["score"], json.dumps(result)),
+                )
+                saved.add(job["id"])
+        return saved
 
     def queue(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False):
         return self.queue_page(limit, recent=recent)[0]
 
-    def queue_page(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False):
-        if limit < 1:
-            raise ValueError("Queue limit must be positive")
+    def queue_page(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False, offset=0, location_allowed=None):
+        if limit < 1 or offset < 0:
+            raise ValueError("Queue limit must be positive and offset nonnegative")
         ranking_filter = "" if recent else _RANKED_QUEUE
         order = "" if recent else "s.score DESC,"
+        filters = f"{_QUEUE_ELIGIBLE} {ranking_filter}"
         with self.connect() as conn:
+            if location_allowed is not None:
+                conn.create_function("location_allowed", 1, location_allowed, deterministic=True)
+                filters += " AND location_allowed(j.location)"
+            conn.execute("BEGIN")
             rows = conn.execute(
-                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,s.details,
+                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,j.first_seen,s.details,
                     COUNT(*) OVER () AS total
                 FROM jobs j LEFT JOIN scores s ON j.id=s.job_id
-                WHERE {_QUEUE_ELIGIBLE} {ranking_filter}
-                ORDER BY {order}julianday(j.posted_at) DESC,j.id LIMIT ?""",
-                (limit,),
+                WHERE {filters}
+                ORDER BY {order}julianday(j.posted_at) DESC,julianday(j.first_seen) DESC,j.id LIMIT ? OFFSET ?""",
+                (limit, offset),
             ).fetchall()
+            if rows:
+                total = rows[0]["total"]
+            elif offset:
+                total = conn.execute(
+                    f"SELECT COUNT(*) FROM jobs j LEFT JOIN scores s ON j.id=s.job_id WHERE {filters}"
+                ).fetchone()[0]
+            else:
+                total = 0
         output = []
         for row in rows:
             item = dict(row)
@@ -511,7 +611,7 @@ class Store:
             if not recent and details is not None:
                 item["ranking"] = json.loads(details)
             output.append(item)
-        return output, rows[0]["total"] if rows else 0
+        return output, total
 
     def log_applied(self, job_id, confirmed, at=None):
         if confirmed is not True:

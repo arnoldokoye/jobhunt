@@ -209,6 +209,7 @@ def test_workday_recent_scan_reuses_results_and_can_be_forced(workday_app):
         assert datetime.fromisoformat(row["last_success_at"]).date() == newest
         expired = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()
         conn.execute("UPDATE workday_scans SET last_success_at=?", (expired,))
+        conn.execute("UPDATE board_refreshes SET started_at=? WHERE ats='workday'", (expired,))
     assert app.find_jobs("intern", since_hours=48, refresh_hours=6)["boards"]["filtered"] == 1
     assert requests == ["intern", "robotics", "intern", "intern", "intern"]
 
@@ -241,7 +242,7 @@ def test_workday_new_grad_profile_changes_the_search_scope(workday_app, monkeypa
     assert requests == ["intern", "intern", "new grad"]
 
 
-def test_workday_rotation_picks_never_successful_then_oldest_with_favorites(tmp_path, monkeypatch, capsys):
+def test_workday_rotation_picks_unsearched_then_oldest_attempt_with_favorites(tmp_path, monkeypatch, capsys):
     app = JobHunt(tmp_path)
     app.init({"preferences": {"favorite_companies": ["  Favorite Company ", "FAVORITE-TENANT"]}})
     workday = [
@@ -286,14 +287,14 @@ def test_workday_rotation_picks_never_successful_then_oldest_with_favorites(tmp_
     first = app.find_jobs(workers=1)
     assert first["workday_rotation_slice_size"] == 2
     assert calls[:3] == expected_other
-    assert calls[3:5] == ["never/Careers", "partial/Careers"]
+    assert calls[3:5] == ["never/Careers", "oldest/Careers"]
     favorites = {"favorite-name/Careers", "favorite-tenant/Careers", "favorite-tenant/Other"}
     assert set(calls[5:]) == favorites
     calls.clear()
     second = app.find_jobs(workers=1)
     assert second["per_ats"]["workday"] == {"ok": 5, "partial": 0, "failed": 0}
     assert calls[:3] == expected_other
-    assert calls[3:5] == ["oldest/Careers", "newer/Careers"]
+    assert calls[3:5] == ["newer/Careers", "partial/Careers"]
     assert set(calls[5:]) == favorites
     calls.clear()
     assert main(["--home", str(tmp_path), "find", "--full", "--workers", "1"]) == 0

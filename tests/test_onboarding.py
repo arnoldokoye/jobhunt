@@ -2,8 +2,10 @@ import asyncio
 import os
 import sys
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from test_resume_import import _write_pdf
 
 from jobhunt.cli import main
 from jobhunt.profile import load_profile
@@ -20,13 +22,15 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
         env={"PLAYWRIGHT_BROWSERS_PATH": str(tmp_path / "no-browsers")},
     )
     answers = {
-        "identity.name": "Test Candidate",
-        "identity.email": "candidate@example.test",
+        "identity.name": "Jordan Rivera",
+        "identity.email": "jordan.rivera@example.test",
         "preferences.title_keywords": "robotics, developer",
-        "preferences.levels": "intern",
+        "preferences.levels": "intern, co-op, new grad",
         "preferences.locations": "Remote",
+        "preferences.locations_strict": "yes",
         "education.degree_in_progress": "Bachelor's",
         "education.end": "2028-05",
+        "skills": "Robotics, Python",
     }
 
     async def check():
@@ -70,17 +74,26 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                                       answer=answers.get(field, "skip"))
                 assert {"education.gpa", "eeo.gender", "eeo.disability_status"} <= set(visited)
                 assert "resume.pdf" not in visited
+                assert "resume.import" in visited
                 assert step["status"] == "confirm_save"
-                assert not home.exists()
+                assert (home / "setup_draft.yaml").is_file()
+                assert not (home / "profile.yaml").exists()
+                assert not (home / "jobs.db").exists()
+                if os.name == "posix":
+                    assert (home / "setup_draft.yaml").stat().st_mode & 0o777 == 0o600
 
                 saved = await call("setup_profile", action="save")
                 assert saved["status"] == "saved"
+                assert not (home / "setup_draft.yaml").exists()
                 profile = load_profile(home / "profile.yaml")
-                assert profile["identity"] == {"name": "Test Candidate", "email": "candidate@example.test"}
+                assert profile["identity"] == {"name": "Jordan Rivera", "email": "jordan.rivera@example.test"}
                 assert profile["preferences"]["title_keywords"] == ["robotics", "developer"]
+                assert profile["preferences"]["levels"] == ["intern", "co-op", "new grad"]
+                assert profile["preferences"]["locations_strict"] is True
+                assert profile["skills"] == ["Robotics", "Python"]
                 assert "gpa" not in profile["education"]
                 assert profile["eeo"] == {}
-                assert profile["resume"] == {}
+                assert profile["resume"] == {"pdf": str(pdf)}
                 if os.name == "posix":
                     assert (home / "profile.yaml").stat().st_mode & 0o777 == 0o600
                 after = await call("doctor")
@@ -89,6 +102,82 @@ def test_profile_setup_and_doctor_over_stdio(tmp_path):
                 assert after["resume_pdf"]["ok"]
 
     asyncio.run(asyncio.wait_for(check(), timeout=20))
+
+
+def test_setup_resumes_after_stdio_restart_with_pending_pdf_preview(tmp_path):
+    home = tmp_path / "jobhunt"
+    pdf = tmp_path / "chosen resume.pdf"
+    _write_pdf(pdf, (
+        "Jordan Rivera", "jordan.rivera@example.test", "Education", "Example State University",
+        "Technical Skills", "Languages: Python, SQL", "Tools: Git, python, C++",
+    ))
+    parameters = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "jobhunt", "--home", str(home), "--resume", str(pdf), "mcp"],
+    )
+
+    async def setup(session, **args):
+        response = await session.call_tool("setup_profile", args)
+        assert not response.isError, response.content
+        return response.structuredContent
+
+    async def check():
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                step = await setup(session)
+                assert step["field"] == "identity.name"
+                while step["field"] != "resume.import":
+                    field = step["field"]
+                    step = await setup(session, action="answer", field=field,
+                                       answer="Jordan Rivera" if field == "identity.name" else "skip")
+                assert step["pdf_path"] == str(pdf)
+                step = await setup(session, action="answer", field=step["field"], answer="yes")
+                assert step["field"] == "resume.confirm_import"
+                assert "Python, SQL" in step["preview"]["preview"]["untrusted"]["text"]
+                assert "confirm_token" not in step["preview"]
+                assert not (home / "resume.md").exists()
+
+        async with stdio_client(parameters) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                step = await setup(session)
+                assert step["status"] == "resume_or_restart"
+                assert step["options"] == ["resume", "restart"]
+                step = await setup(session, action="resume")
+                assert step["field"] == "resume.confirm_import"
+                assert not (home / "resume.md").exists()
+                step = await setup(session, action="answer", field=step["field"], answer="yes")
+                assert step["field"] == "skills"
+                assert [skill["untrusted"]["text"] for skill in step["suggested_skills"]] == [
+                    "Python", "SQL", "Git", "C++",
+                ]
+                assert (home / "resume.md").exists()
+                step = await setup(session, action="answer", field=step["field"], answer="Python, Git")
+                assert step["status"] == "confirm_save"
+                assert (await setup(session, action="save"))["status"] == "saved"
+
+    asyncio.run(asyncio.wait_for(check(), timeout=20))
+    profile = load_profile(home / "profile.yaml")
+    assert profile["identity"]["name"] == "Jordan Rivera"
+    assert profile["resume"] == {"pdf": str(pdf), "source": "resume.md"}
+    assert profile["skills"] == ["Python", "Git"]
+    assert not (home / "setup_draft.yaml").exists()
+
+
+def test_setup_can_restart_saved_draft(tmp_path):
+    from jobhunt.profile.setup import ProfileSetup
+
+    app = JobHunt(tmp_path)
+    wizard = ProfileSetup(app)
+    wizard.start()
+    wizard.answer("identity.name", "Jordan Rivera")
+
+    replacement = ProfileSetup(app)
+    assert replacement.start()["status"] == "resume_or_restart"
+    assert replacement.run("restart", None, None)["field"] == "identity.name"
+    assert not replacement.draft_path.exists()
+    assert replacement.draft["identity"] == {}
 
 
 def test_existing_profile_survives_cancel_and_concurrent_edit(tmp_path):
@@ -105,9 +194,11 @@ def test_existing_profile_survives_cancel_and_concurrent_edit(tmp_path):
     step = wizard.start()
     while step["status"] == "question":
         step = wizard.answer(step["field"], "skip")
+    wizard = ProfileSetup(app)
+    assert wizard.start()["status"] == "resume_or_restart"
+    assert wizard.run("resume", None, None)["status"] == "confirm_save"
     with app.profile_path.open("a", encoding="utf-8") as stream:
         stream.write("# Saved separately\n")
-    import pytest
     with pytest.raises(ValueError, match="changed during setup"):
         wizard.run("save", None, None)
     assert app.profile_path.read_text().endswith("# Saved separately\n")

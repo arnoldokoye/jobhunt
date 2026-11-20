@@ -1,5 +1,7 @@
 import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -182,6 +184,8 @@ def test_init_noninteractive_and_doctor(tmp_path, capsys):
     before = run("doctor")
     assert before["python"]["ok"]
     assert not before["database"]["ok"]
+    assert "created during profile setup" in before["database"]["fix"]
+    assert not home.exists()
     run("init", "--non-interactive", "--role-family", "software engineering",
         "--role-family", "developer", "--level", "intern", "--location", "NYC",
         "--remote", "--degree-in-progress", "Bachelor's", "--graduation-date", "2027-12")
@@ -210,6 +214,38 @@ def test_init_noninteractive_and_doctor(tmp_path, capsys):
     report = run("doctor")
     assert report["profile"]["ok"]
     assert report["resume_pdf"]["ok"]
+
+
+@pytest.mark.parametrize("client", ["claude-desktop", "codex-desktop"])
+def test_doctor_reports_registered_client_and_installed_command(tmp_path, monkeypatch, client):
+    home = tmp_path / "jobhunt home"
+    home.mkdir()
+    resume = str(tmp_path / "Jordan Rivera's resume.pdf")
+    monkeypatch.setenv("JOBHUNT_CLIENT", client)
+    doctor = JobHunt(home, resume).doctor()
+    assert doctor["mcp"] == {"status": "connected in this app", "client": client}
+    assert "mcp add" not in json.dumps(doctor)
+    assert "created during profile setup" in doctor["database"]["fix"]
+    if os.name != "nt":
+        assert shlex.split(doctor["full_search_command"]) == [
+            str(Path(sys.executable).absolute()), "-m", "jobhunt", "--home", str(home),
+            "--resume", resume, "find", "--full", "--time-budget", "900",
+        ]
+
+
+def test_doctor_distinguishes_read_only_folder_from_corrupt_database(tmp_path, monkeypatch):
+    app = JobHunt(tmp_path)
+    access = os.access
+    with monkeypatch.context() as mock:
+        mock.setattr(os, "access", lambda path, flags: (
+            False if path == tmp_path and flags & os.W_OK else access(path, flags)
+        ))
+        assert "not writable" in app.doctor()["database"]["fix"]
+
+    app.store.path.write_text("invented corrupt database")
+    result = app.doctor()["database"]
+    assert not result["ok"]
+    assert "not writable" not in result["fix"]
 
 
 def test_init_interactive_prompts(tmp_path, monkeypatch, capsys):

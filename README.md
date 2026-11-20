@@ -35,10 +35,11 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
   work_authorization: {}
   preferences:
     title_keywords: []  # Target role families.
-    levels: []  # intern, new grad, or experienced.
+    levels: []  # Any of intern, co-op, new grad, and experienced.
     locations: []  # Cities and/or Remote.
     locations_strict: false  # Set true to exclude jobs with only outside locations.
   resume: {}  # Set pdf to the filename or absolute path of your existing PDF.
+  skills: []  # Skills to match in posting descriptions.
   ```
 
   For scripted setup, use `init --non-interactive` with repeatable `--role-family` and `--location`, plus `--level`, `--remote`, `--degree-in-progress`, and `--graduation-date`. Init preserves an existing profile. [The synthetic demo](examples/demo_profile.yaml) is for trying discovery and ranking with invented facts.
@@ -69,7 +70,7 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
 
   Open a new `claude --chrome` session from this checkout. Run `/mcp` and confirm jobhunt is connected. Check that `/find`, `/apply`, `/tailor`, `/find-people` and `/outreach` appear. Approve the local server and browser actions only for your selected posting. Test browser access by asking Claude to open `https://example.com` and report the title. [Claude Code MCP setup](https://code.claude.com/docs/en/mcp)
 
-- [ ] **Try one posting.** Run `/find`, verify that it returns a queue heading, and choose one ID for `/apply JOB_ID`. Verify the agent stops before the final review action and lists unanswered fields.
+- [ ] **Try one posting.** Run `/find` to start a background search. Ask “How is the search going?” and choose one ID from the completed results for `/apply JOB_ID`. Verify the agent stops before the final review action and lists unanswered fields.
 
 ### Codex
 
@@ -82,9 +83,9 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
 
 - [ ] **Verify the active session.** Start a fresh session after registration. Ask it to call the jobhunt `get_stats` tool and report the count, then ask it to open `https://example.com` and report the title. If the server is missing, check that the app and CLI share the configuration used above, then restart the session. Approve the local server and browser actions only for the selected posting. [Codex browser setup](https://learn.chatgpt.com/docs/browser?surface=app)
 
-- [ ] **Try one posting.** Use the prompts below. Verify that discovery returns a queue heading and that the apply session hands back the form before the final review action.
+- [ ] **Try one posting.** Use the prompts below. Verify that discovery returns a run ID, then ask “How is the search going?” before choosing a posting.
 
-  > Read AGENTS.md and agent/claude/skills/find/SKILL.md. Use jobhunt to find intern postings across up to 10 Greenhouse boards, rank them, and show the queue.
+  > Read AGENTS.md and agent/claude/skills/find/SKILL.md. Use jobhunt to start a background search for intern postings across up to 10 Greenhouse boards.
 
   > Read AGENTS.md and agent/claude/skills/apply/SKILL.md. Use jobhunt for JOB_ID and hand me the form before the final review action.
 
@@ -142,9 +143,11 @@ Use `source .venv/bin/activate` if you prefer invoking `jobhunt` directly. The g
 
 The answer planner accepts a JSON array of fields with `label`, `type`, optional `group_label`, `help_text`, `role`, `field_id`, and `options` entries with `id`, `text`, and `disabled`. Filled choices cite one enabled option ID. GPA, essays, signatures, attestations and consent stay with you.
 
-The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. `find` targets every eligible Greenhouse, Lever and Ashby board and rotates through one quarter of eligible Workday boards, rounded up. Workday boards deferred from the prior run start the next rotation, followed by boards with no successful scan and then the oldest successes. Add company names or Workday tenant IDs to `preferences.favorite_companies` in `profile.yaml` to include matching Workday boards on every run. Matching ignores case and surrounding whitespace. Use `find --full` to target all eligible Workday boards. The time budget still applies.
+The packaged catalog has 3,421 public Greenhouse, Lever, Ashby and Workday boards. Boards rotate across runs, starting with those searched least recently in each ATS. `refresh_hours` or `find --refresh-hours N` skips recent boards. `full` bypasses the freshness check and targets the whole eligible Workday catalog, within the run budget. Workday prioritizes deferred boards and profile favorites. Add company names or Workday tenant IDs to `preferences.favorite_companies` to prioritize them.
 
-Discovery has a 300-second wall-clock budget by default, with up to 180 seconds for Workday. Use `find --time-budget SECONDS` or set `time_budget` on the MCP `find_jobs` tool to change the total. Both return a summary with deferred board counts. Discovery uses one pooled HTTP client with up to eight workers. All Workday tenants share a token bucket of two requests per second with a burst of four and up to three requests in flight. Discovery honors host-specific `Retry-After` within the run window. Two consecutive Workday HTTP 429 responses trigger a 10-second Workday backoff. The next backoff doubles to the 20-second cap. A third trigger stops Workday for the run. Other ATSs continue within the total budget.
+In chat, `find_jobs` starts one background run and returns its ID. The run survives MCP server restarts and saves each completed board to the local tracker. Call `search_status` with the ID, or omit it to see the latest run. Ask “How is the search going?” to see progress per ATS, jobs found, and the top 10 ranked new jobs after completion. Follow `next` to page through results. MCP job listings show up to 25 rows per page and may show fewer to fit the response size limit.
+
+The background run defaults to 900 seconds. Set `time_budget` on `find_jobs` to override it. During a background run, Workday averages a request every two to three seconds, with jitter and bounded backoff for 429 and 503 responses. Deferred boards remain in the next rotation. Terminal `jobhunt find` runs in the foreground and defaults to 300 seconds, with up to 180 seconds for Workday. Set `find --time-budget SECONDS` to change the foreground budget. Doctor prints a full foreground command using your installed interpreter and home folder.
 
 The default board deadline is 60 seconds for Lever and 15 seconds for other ATSs, subject to the remaining run budget. Use `--ats`, `--limit-boards`, `--workers`, `--board-timeout` or a custom list via `--boards` to size a refresh. Custom lists put entries like `{ats: workday, company: Acme Robotics, tenant: acme, wd: wd1, site: Careers, favorite: true}` under the `boards` key.
 
@@ -152,13 +155,11 @@ Discovery records boards whose initial listings return HTTP 404 locally and skip
 
 `find --search "robotics intern" --since-hours 48` sends the search to Workday on every page and keeps listings in the age window, including overlapping day labels and unknown dates. Workday reads up to two pages of 20 per search, or five for boards marked `favorite: true`. A profile targeting `new grad` adds a second Workday search. Details load when a person opens a posting, ranks with LLM review, tailors a resume, or fills an application. Other ATSs still filter titles locally. Only complete unfiltered refreshes retire missing postings from the active queue. Ledger history persists.
 
-Workday records the last successful scan and newest observed posting date for each board and search scope. Set `--refresh-hours N` to opt in to reusing matching searches from the last N hours. Profile favorites and `--full` always refresh. These options also apply to `find_jobs` in MCP.
-
 `find` reports ok, partial and failed board counts for each ATS and how many catalog Workday boards succeeded in the last 24 hours. `jobhunt boards --coverage` shows the latest run's counts and recalculates the rolling coverage locally. Append `--boards PATH` to calculate coverage for a custom catalog.
 
 `jobhunt queue` shows up to 50 entries and prints the full count. Use `jobhunt queue --limit N` to change how many entries it displays.
 
-Ranking puts AI-directed text in `warnings`. When a posting has a known location outside every entry in `preferences.locations`, it earns zero location points. Set `preferences.locations_strict: true` to veto that posting. Include `Remote` in the list to accept postings labeled as remote. Run `rank` to refresh saved scores and warnings after upgrading.
+Ranking normalizes titles such as “Software Engineering Intern” and “Software Engineer Intern” and gives related role families partial credit. When a posting has a known location outside every entry in `preferences.locations`, it earns zero location points. Set `preferences.locations_strict: true` to exclude that posting. Include `Remote` to accept postings labeled remote. Results show the ATS posting date when supplied and the date Jobhunt first saw it. Postings with a source date over 180 days old are down-ranked and labeled “possibly reposted or stale: check it is open”. Run `rank` to refresh saved scores and warnings after upgrading.
 
 ### Discovery benchmark
 
@@ -166,7 +167,7 @@ Run `.venv/bin/python scripts/benchmark_discovery.py` for the synthetic offline 
 
 ## Tailor a resume
 
-Import a PDF, DOCX or UTF-8 text file with `jobhunt import-resume PATH` or the MCP tool `import_resume`. Confirm the preview to save `resume.md` in the jobhunt home directory. Imports extract text locally and label bullets. Review any text under `## Unsorted` and fix the sections before tailoring. Scanned PDFs need a text layer or a text copy. In noninteractive CLI use, rerun with the preview’s `--confirm-token` to save it. Text shown in chat can be processed by your chat provider.
+Chat profile setup can resume from its local draft and offers to preview and import your configured résumé PDF. After confirmation, review and edit the skills suggested from the résumé. You can also import a PDF, DOCX or UTF-8 text file with `jobhunt import-resume PATH` or the MCP tool `import_resume`. Confirm the preview to save `resume.md` in the jobhunt home directory. Imports extract text locally and label bullets. Review any text under `## Unsorted` and fix the sections before tailoring. Scanned PDFs need a text layer or a text copy. In noninteractive CLI use, rerun with the preview’s `--confirm-token` to save it. Text shown in chat can be processed by your chat provider.
 
 You can also write `resume.md` yourself or set a custom source with `resume.source` in your profile. Start with your name on a `# Name` line and at least an email address or phone number below it. Use unique `## Section` headings, including `## Education` with its contents. Keep each bullet ID unique and stable. [Synthetic resume example](examples/resume.example.md)
 

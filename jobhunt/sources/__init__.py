@@ -42,6 +42,7 @@ MAX_WORKERS = DEFAULT_WORKERS = 8
 DEFAULT_TIME_BUDGET = 300.0
 WORKDAY_TIME_BUDGET = 180.0
 DEFAULT_WORKDAY_REQUESTS_PER_SECOND = 2
+BACKGROUND_WORKDAY_INTERVAL = 2.5
 _WORKDAY_BURST = 4
 _WORKDAY_CONCURRENCY = 3
 _WORKDAY_REQUEST_TIMEOUT = 3.0
@@ -65,6 +66,7 @@ class Job:
     url: str
     description: str
     posted_at: str | None = None
+    first_seen: str | None = None
 
 
 @dataclass(frozen=True)
@@ -92,8 +94,11 @@ class _BoardListing:
 class DiscoveryBudget:
     seconds: float
     started_at: float = field(default_factory=lambda: monotonic())
+    background: bool = False
     deferred: dict[tuple[str, str], str] = field(default_factory=dict, init=False)
     workday_rate_limited: bool = field(default=False, init=False)
+    _attempts: dict[tuple[str, str], str] = field(default_factory=dict, init=False)
+    _attempt_lock: Lock = field(default_factory=Lock, init=False)
 
     def __post_init__(self):
         if (isinstance(self.seconds, bool) or not isinstance(self.seconds, (int, float))
@@ -101,7 +106,9 @@ class DiscoveryBudget:
             raise ValueError("Time budget must be a positive number of seconds")
         # Leave time for saving completed results and assembling the response.
         self.deadline = self.started_at + self.seconds - min(2.0, self.seconds / 10)
-        self.workday_deadline = min(self.deadline, self.started_at + WORKDAY_TIME_BUDGET)
+        self.workday_deadline = self.deadline if self.background else min(
+            self.deadline, self.started_at + WORKDAY_TIME_BUDGET,
+        )
 
     def deadline_for(self, provider):
         return self.workday_deadline if provider == "workday" else self.deadline
@@ -120,6 +127,14 @@ class DiscoveryBudget:
     def check_total(self):
         if not self.time_left():
             raise TimeoutError(RUN_BUDGET_REACHED)
+
+    def record_attempt(self, board, started_at):
+        with self._attempt_lock:
+            self._attempts[board] = started_at
+
+    def deferred_attempts(self):
+        with self._attempt_lock:
+            return {board: self._attempts[board] for board in self.deferred if board in self._attempts}
 
 
 class BoardFetchError(ValueError):
@@ -157,7 +172,10 @@ class _RequestPolicy:
         self.workday_paused_until = 0.0
         self.workday_backoff_cycles = 0
         self.workday_stopped_at = None
+        self.workday_slowed = False
         self.budget = budget
+        self.trickle = budget is not None and budget.background
+        self.workday_next_request = 0.0
         self.defer_workday_retries = defer_workday_retries
         self.host_slots = {}
         self.cooldowns = {}
@@ -168,6 +186,15 @@ class _RequestPolicy:
         with self.lock:
             now = monotonic()
             until = now + delay
+            if self.trickle and provider == "workday":
+                if status in _RATE_STATUSES:
+                    self.workday_slowed = True
+                    self.workday_backoff_cycles = min(self.workday_backoff_cycles + 1, 2)
+                    pause = _WORKDAY_BACKOFF_SECONDS * 2 ** (self.workday_backoff_cycles - 1)
+                    self.workday_paused_until = now + max(pause, min(delay, _WORKDAY_MAX_BACKOFF_SECONDS))
+                else:
+                    self.workday_backoff_cycles = 0
+                return
             if delay and until > self.cooldowns.get(host, (0.0, None))[0]:
                 self.cooldowns[host] = until, status
             if (provider == "workday" and self.workday_stopped_at is None
@@ -190,7 +217,8 @@ class _RequestPolicy:
 
     def workday_ready_at(self, host=None):
         with self.lock:
-            return max(self.workday_paused_until, self.cooldowns.get(host, (0.0, None))[0])
+            return max(self.workday_paused_until, self.workday_next_request,
+                       self.cooldowns.get(host, (0.0, None))[0])
 
     def wait_for_workday(self, host=None):
         """Wait before starting the board's time budget."""
@@ -225,7 +253,9 @@ class _RequestPolicy:
                     if until >= deadline:
                         raise _RateLimited(status, retryable=False)
                     ready = until
-                    if workday:
+                    if workday and self.trickle:
+                        ready = max(ready, self.workday_paused_until, self.workday_next_request)
+                    elif workday:
                         if now < self.workday_paused_until:
                             ready = max(ready, self.workday_paused_until)
                         self.workday_tokens = min(
@@ -236,7 +266,9 @@ class _RequestPolicy:
                         if self.workday_tokens < 1:
                             ready = max(ready, now + (1 - self.workday_tokens) / self.workday_rate)
                     if now >= ready:
-                        if workday:
+                        if workday and self.trickle:
+                            self.workday_next_request = now + BACKGROUND_WORKDAY_INTERVAL * uniform(0.8, 1.2)
+                        elif workday:
                             self.workday_tokens -= 1
                         break
                 _sleep_until_retry(ready - now, deadline)
@@ -839,7 +871,7 @@ def refresh_boards(
     search: str = "", workers: int = DEFAULT_WORKERS, board_timeout: float | None = None,
     since_hours: int | None = None, progress=None, new_grad: bool = False,
     workday_requests_per_second: float = DEFAULT_WORKDAY_REQUESTS_PER_SECOND,
-    budget: DiscoveryBudget | None = None,
+    budget: DiscoveryBudget | None = None, partial_progress=None,
 ) -> list[BoardRefresh]:
     """Fetch boards concurrently and report coverage separately from sightings."""
     if type(workers) is not int or workers < 1:
@@ -870,6 +902,7 @@ def refresh_boards(
         started_at = datetime.now(timezone.utc).isoformat()
         deadline = _deadline(provider, board_timeout)
         if budget is not None:
+            budget.record_attempt((provider, slug), started_at)
             deadline = min(deadline, budget.deadline_for(provider))
         try:
             listing = _fetch_board(client, board, provider, slug, search, deadline, cutoff, policy, new_grad)
@@ -905,13 +938,14 @@ def refresh_boards(
             (workday if keys[index][0] == "workday" else other).append(index)
         if final:
             workday.sort(key=lambda index: policy.workday_ready_at(_workday_host(keys[index][1])))
+        workday_concurrency = 1 if policy.trickle else _WORKDAY_CONCURRENCY
         if concurrency == 1:
-            batches = [(other + workday, 1)]
+            batches = [(list(indices) if policy.trickle and not final else other + workday, 1)]
         elif workday and other:
-            workday_workers = min(len(workday), _WORKDAY_CONCURRENCY, concurrency - 1)
+            workday_workers = min(len(workday), workday_concurrency, concurrency - 1)
             batches = [(workday, workday_workers), (other, concurrency - workday_workers)]
         elif workday:
-            batches = [(workday, min(concurrency, _WORKDAY_CONCURRENCY))]
+            batches = [(workday, min(concurrency, workday_concurrency))]
         else:
             batches = [(other, concurrency)]
 
@@ -932,7 +966,8 @@ def refresh_boards(
                     completed.put((index, exc))
 
         def defer(index, reason):
-            if budget is not None and (not final or retry[index].status == "partial"):
+            if budget is not None and (not final or retry[index].status == "partial"
+                                       or (budget.background and keys[index][0] == "workday")):
                 budget.deferred[keys[index]] = reason
             if final:
                 record(index, retry[index])
@@ -992,6 +1027,8 @@ def refresh_boards(
             if not final and not result.deferred_reason and rate_limited and (
                 result.status == "failed" or result.ats == "workday"
             ):
+                if partial_progress is not None:
+                    partial_progress(result)
                 retry[index] = result
                 continue
             if final and retry[index].status == "partial" and result.status in {"partial", "failed", "gone"}:
@@ -1010,7 +1047,7 @@ def refresh_boards(
         policy.host_slots.clear()
         run_pass(sorted(retry), max(1, min(workers // 2, 4)), final=True)
     if budget is not None:
-        budget.workday_rate_limited = policy.workday_stopped_at is not None
+        budget.workday_rate_limited = policy.workday_stopped_at is not None or policy.workday_slowed
     return [results[index] for index in sorted(results)]
 
 
