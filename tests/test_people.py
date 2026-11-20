@@ -15,12 +15,13 @@ def posting(job_id, company):
 
 def test_linkedin_csv_import_and_queue_matches_via_cli(tmp_path, capsys):
     app = JobHunt(tmp_path)
-    app.init()
+    app.init({"preferences": {"title_keywords": ["robotics engineer"], "levels": ["engineer"]}})
     app.store.save_jobs([
         posting("queue-1", "Orbit and Finch, LLC"),
         posting("queue-2", "Orbit and Finch, LLC"),
         posting("applied-1", "Tern Lab"),
     ])
+    app.refresh_scores()
     app.store.log_applied("applied-1", confirmed=True)
     (tmp_path / "company_aliases.yaml").write_text("Orbit & Finch Inc.:\n  - Canyon Sensors\n")
     export = tmp_path / "Connections.csv"

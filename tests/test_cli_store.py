@@ -28,7 +28,10 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
     assert (home / "jobs.db").exists()
     assert (home / "profile.yaml").exists()
     assert run("stats")["applications"] == 0
-    (home / "profile.yaml").write_text("identity: {name: Jordan Rivera}\n")
+    (home / "profile.yaml").write_text(
+        "identity: {name: Jordan Rivera}\n"
+        "preferences: {title_keywords: [robotics], levels: [intern]}\n"
+    )
     assert result["database"] == str(home / "jobs.db")
 
     boards = tmp_path / "boards.yaml"
@@ -139,13 +142,14 @@ def test_store_handles_updates_and_dated_outcomes(tmp_path):
     )
     store.save_jobs([job])
     original = store.get_job(job.id)
-    store.save_score(original, {"score": 60, "vetoes": [], "reasons": []})
+    score = {"score": 60, "vetoes": [], "reasons": [], "title_match": True, "level_match": True}
+    store.save_score(original, score)
     store.save_jobs([job])
     assert len(store.queue()) == 1
     changed = Job(**{**original, "description": "PhD students only."})
     store.save_jobs([changed])
     with pytest.raises(ValueError, match="changed"):
-        store.save_score(original, {"score": 60, "vetoes": [], "reasons": []})
+        store.save_score(original, score)
     assert store.queue() == []
     app.profile_path.write_text("education: {degree_in_progress: Bachelor of Science}\n")
     rank = app.rank_jobs(job.id)[0]
@@ -187,15 +191,15 @@ def test_init_noninteractive_and_doctor(tmp_path, capsys):
     assert "created during profile setup" in before["database"]["fix"]
     assert not home.exists()
     run("init", "--non-interactive", "--role-family", "software engineering",
-        "--role-family", "developer", "--level", "intern", "--location", "NYC",
-        "--remote", "--degree-in-progress", "Bachelor's", "--graduation-date", "2027-12")
+        "--role-family", "developer", "--level", "intern", "--level", "co-op", "--location", "NYC",
+        "--remote", "--strict-locations", "--degree-in-progress", "Bachelor's", "--graduation-date", "2027-12")
     app = JobHunt(home)
     profile = app.profile()
     assert profile["identity"] == {}
     assert profile["resume"] == {}
     assert profile["preferences"] == {
-        "title_keywords": ["software engineering", "developer"], "levels": ["intern"],
-        "locations": ["NYC", "Remote"],
+        "title_keywords": ["software engineering", "developer"], "levels": ["intern", "co-op"],
+        "locations": ["NYC", "Remote"], "locations_strict": True,
     }
     assert profile["education"] == {"degree_in_progress": "Bachelor's", "end": "2027-12"}
 
@@ -250,7 +254,7 @@ def test_doctor_distinguishes_read_only_folder_from_corrupt_database(tmp_path, m
 
 def test_init_interactive_prompts(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
-    replies = iter(["software engineering, developer", "student", "intern", "NYC, Remote",
+    replies = iter(["software engineering, developer", "student", "intern, co-op", "NYC, Remote",
                     "Bachelor's", "2027-12"])
     monkeypatch.setattr("builtins.input", lambda: next(replies))
     assert main(["--home", str(tmp_path), "init"]) == 0
@@ -259,12 +263,12 @@ def test_init_interactive_prompts(tmp_path, monkeypatch, capsys):
         assert prompt in stderr
     profile = JobHunt(tmp_path).profile()
     assert profile["preferences"]["title_keywords"] == ["software engineering", "developer"]
-    assert profile["preferences"]["levels"] == ["intern"]
+    assert profile["preferences"]["levels"] == ["intern", "co-op"]
     assert profile["preferences"]["locations"] == ["NYC", "Remote"]
     assert profile["education"]["end"] == "2027-12"
 
 
-def test_queue_recent_until_preferences_are_ready(tmp_path):
+def test_queue_applies_match_floor_during_and_after_setup(tmp_path):
     app = JobHunt(tmp_path)
     app.init()
     app.store.save_jobs([
@@ -274,19 +278,20 @@ def test_queue_recent_until_preferences_are_ready(tmp_path):
             "https://jobs.lever.co/globex/new", "", "2027-01-02"),
     ])
     queue = app.get_queue()
-    assert queue["heading"] == "Recent postings (setup incomplete)"
+    assert queue["heading"] == "Ranked postings (setup incomplete)"
     assert "preferences.title_keywords" in queue["banner"]
-    assert [row["id"] for row in queue["jobs"]] == ["new", "old"]
+    assert queue["jobs"] == []
+    assert queue["hidden_below_bar"] == 0
     rankings = app.rank_jobs()
     assert all(item["score"] == 0 for item in rankings)
     assert all("unknown: set preferences.title_keywords in profile" in item["reasons"] for item in rankings)
+    assert app.get_queue()["hidden_below_bar"] == 2
     app.profile_path.write_text(Path("examples/demo_profile.yaml").read_text())
     app.rank_jobs()
     queue = app.get_queue()
     assert queue["heading"] == "Ranked postings"
-    assert queue["total"] == 2
-    assert [row["id"] for row in queue["jobs"]] == ["old", "new"]
-    assert queue["jobs"][0]["ranking"]["score"] > queue["jobs"][1]["ranking"]["score"]
+    assert queue["total"] == queue["hidden_below_bar"] == 1
+    assert [row["id"] for row in queue["jobs"]] == ["old"]
     assert queue["jobs"][0]["ranking"]["reasons"]
 
 
@@ -390,12 +395,13 @@ def test_cli_gone_boards_are_reported_and_skipped_before_the_limit(tmp_path, mon
 
 def test_cli_queue_reports_filtered_total_before_limiting_fixture_postings(tmp_path, monkeypatch, capsys):
     app = JobHunt(tmp_path)
-    app.init()
+    app.init({"preferences": {"title_keywords": ["robotics"], "levels": ["intern"]}})
     catalog = tmp_path / "boards.yaml"
     catalog.write_text("boards: [{ats: greenhouse, company: Acme Robotics, slug: acme-robotics}]")
     [posting] = json.loads((ATS_FIXTURES / "greenhouse.json").read_text())["jobs"]
     rows = [
-        {**posting, "id": index, "absolute_url": f"https://boards.greenhouse.io/acme-robotics/jobs/{index}"}
+        {**posting, "title": "Robotics Engineering Intern", "id": index,
+         "absolute_url": f"https://boards.greenhouse.io/acme-robotics/jobs/{index}"}
         for index in range(1, 56)
     ]
     real_client = httpx.Client
@@ -408,6 +414,7 @@ def test_cli_queue_reports_filtered_total_before_limiting_fixture_postings(tmp_p
         return json.loads(capsys.readouterr().out)
 
     found = run("find", "--boards", str(catalog))["jobs"]
+    run("rank")
     app.log_applied(found[0]["id"], True)
     page = run("queue")
     expanded = run("queue", "--limit", "60")

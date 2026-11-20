@@ -13,6 +13,7 @@ import yaml
 
 from jobhunt import service
 from jobhunt.search_runs import search_status, start_search
+from jobhunt.sources import Job
 
 
 def _wait_for(check, timeout=10):
@@ -74,10 +75,14 @@ def _stdio_server(home, env):
 def test_detached_search_persists_each_board_and_survives_mcp_restart(tmp_path):
     app = service.JobHunt(tmp_path / "home")
     app.init({
-        "preferences": {"levels": ["intern"], "title_keywords": ["software engineer intern"],
+        "preferences": {"levels": ["intern"], "title_keywords": ["software engineer intern", "data science intern"],
                         "locations": ["Remote"]},
         "education": {"degree_in_progress": "Bachelor's", "end": "2027-12"},
     })
+    app.store.save_jobs([Job(
+        "stored-payroll", "greenhouse", "Invented Toolworks", "Payroll Intern", "Remote",
+        "https://example.com/jobs/payroll", "",
+    )])
     catalog = tmp_path / "boards.yaml"
     catalog.write_text(yaml.safe_dump({"boards": [
         {"ats": "greenhouse", "company": company, "slug": slug}
@@ -122,11 +127,15 @@ def respond(request):
         assert (fixture / "release").exists()
     identifier = 12 if board == "orbit" else 13
     title = "Robotics Intern" if board == "orbit" else "Software Engineering Intern"
-    return httpx.Response(200, json={"jobs": [{
+    jobs = [{
         "id": identifier, "title": title, "location": {"name": "Remote"},
         "absolute_url": f"https://job-boards.greenhouse.io/{board}/jobs/{identifier}",
         "updated_at": "2026-11-18T00:00:00Z", "content": "Build test rigs."
-    }]})
+    }]
+    if board == "fern":
+        jobs.append({**jobs[0], "id": 14, "title": "Data Analyst Intern",
+                     "absolute_url": "https://job-boards.greenhouse.io/fern/jobs/14"})
+    return httpx.Response(200, json={"jobs": jobs})
 
 httpx.Client = lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs)
 ''')
@@ -145,7 +154,7 @@ httpx.Client = lambda **kwargs: original(transport=httpx.MockTransport(respond),
             assert "jobs" not in started
             run_id = started["run_id"]
             _wait_for(lambda: (tmp_path / "fern_started").exists())
-            _wait_for(lambda: len(app.store.jobs()) == 1)
+            _wait_for(lambda: len(app.store.jobs()) == 2)
             running = call(3, "search_status", {"run_id": run_id})
             assert running["jobs_found"] == running["boards_done"] == 1
             assert running["per_ats"]["greenhouse"]["boards_planned"] == 2
@@ -171,18 +180,45 @@ httpx.Client = lambda **kwargs: original(transport=httpx.MockTransport(respond),
             final = _wait_for(completed)
             assert final["state"] == "completed", final
             assert final["last_error"] is None
-            assert final["jobs_found"] == final["boards_done"] == final["total"] == 2
+            assert final["jobs_found"] == 3
+            assert final["boards_done"] == 2
+            assert final["total"] == 2
+            assert final["hidden_below_bar"] == 1
             assert final["next"] == 1
             [first] = final["jobs"]
             assert first["title"]["untrusted"]["text"] == "Software Engineering Intern"
             assert first["first_seen"] is not None
             next_page = call(next(sequence), "search_status", {"offset": final["next"], "limit": 1})
             assert next_page["next"] is None
-            assert next_page["jobs"][0]["title"]["untrusted"]["text"] == "Robotics Intern"
+            assert next_page["jobs"][0]["title"]["untrusted"]["text"] == "Data Analyst Intern"
+            assert next_page["total"] == 2 and next_page["hidden_below_bar"] == 1
             queue = call(next(sequence), "get_queue", {"limit": 1})
-            assert queue["total"] == 2
+            assert queue["total"] == 2 and queue["hidden_below_bar"] == 2
             assert queue["next"] == 1
             assert queue["jobs"][0]["id"] == first["id"]
+            ranking = call(next(sequence), "rank_jobs")
+            assert ranking["total"] == 4 and ranking["unscored"] == 0
+            assert not ranking["scores_stale"]
+
+            profile = app.profile()
+            profile["preferences"]["title_keywords"] = ["payroll"]
+            app.save_profile(profile, original=app.profile_path.read_bytes())
+            stale = call(next(sequence), "rank_jobs")
+            assert stale["scores_stale"] and stale["unscored"] == 4 and stale["total"] == 0
+            assert call(next(sequence), "get_queue")["jobs"] == []
+            updated = call(next(sequence), "find_jobs", {"refresh_hours": 24})
+
+            def rescored():
+                status = call(next(sequence), "search_status", {"run_id": updated["run_id"]})
+                return status if status["finished"] else None
+
+            second_run = _wait_for(rescored)
+            assert second_run["state"] == "completed" and second_run["jobs_found"] == 0
+            queue = call(next(sequence), "get_queue")
+            assert [job["id"] for job in queue["jobs"]] == ["stored-payroll"]
+            assert queue["hidden_below_bar"] == 3
+            refreshed = call(next(sequence), "rank_jobs")
+            assert not refreshed["scores_stale"] and refreshed["unscored"] == 0
     finally:
         # Unblock the mock even if an assertion fails so the detached test worker can exit.
         (tmp_path / "release").touch()

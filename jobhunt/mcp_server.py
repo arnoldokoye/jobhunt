@@ -229,10 +229,11 @@ def create_server(app: JobHunt) -> FastMCP:
     async def rank_jobs(
         job_id: str | None = None, limit: JobLimit = MAX_JOB_ROWS, offset: JobOffset = 0,
     ) -> CallToolResult:
-        """Rank stored postings by score and page through the explanations. jobhunt never submits."""
-        ranked = await asyncio.to_thread(app.rank_jobs, job_id, listing=True)
-        ranked.sort(key=lambda item: (-item["score"], item["id"]))
-        return _job_page({"jobs": ranked[offset:offset + limit], "total": len(ranked)}, offset)
+        """Read saved rankings or rank one job by ID. Run find_jobs to refresh stale scores. jobhunt never submits."""
+        result = await asyncio.to_thread(app.rank_jobs, job_id, listing=True, limit=limit, offset=offset)
+        if job_id is not None:
+            result = {"jobs": result[offset:offset + limit], "total": len(result)}
+        return _job_page(result, offset)
 
     @server.tool()
     def import_resume(path: str, confirm_token: str | None = None) -> dict[str, Any]:

@@ -38,11 +38,12 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
     levels: []  # Any of intern, co-op, new grad, and experienced.
     locations: []  # Cities and/or Remote.
     locations_strict: false  # Set true to exclude jobs with only outside locations.
+    min_score: 18  # Minimum queue score on the 0–100 scale.
   resume: {}  # Set pdf to the filename or absolute path of your existing PDF.
   skills: []  # Skills to match in posting descriptions.
   ```
 
-  For scripted setup, use `init --non-interactive` with repeatable `--role-family` and `--location`, plus `--level`, `--remote`, `--degree-in-progress`, and `--graduation-date`. Init preserves an existing profile. [The synthetic demo](examples/demo_profile.yaml) is for trying discovery and ranking with invented facts.
+  For scripted setup, use `init --non-interactive` with repeatable `--role-family`, `--location`, and `--level` (including `co-op`). Use `--strict-locations` to enforce the location list. Init also accepts `--remote`, `--degree-in-progress`, and `--graduation-date` and preserves an existing profile. [The synthetic demo](examples/demo_profile.yaml) is for trying discovery and ranking with invented facts.
 
 - [ ] **Check discovery and the queue.**
 
@@ -52,7 +53,7 @@ Run these commands from the repository in a POSIX shell such as bash or zsh.
   .venv/bin/jobhunt --home .jobhunt queue --limit 10
   ```
 
-  Discovery shows progress on stderr and reports partial and failed boards in its JSON output. If there are no matches, check those outcomes and widen the board limit or search term. An incomplete profile gets **Recent postings (setup incomplete)** in date order. Run `rank` again after changing preferences.
+  Discovery shows progress on stderr and reports partial and failed boards in its JSON output. If there are no matches, check those outcomes and widen the board limit or search term. Set role keywords and levels to populate the queue. Run `rank` after CLI discovery or after changing preferences.
 
 ### Claude Code
 
@@ -159,7 +160,9 @@ Discovery records boards whose initial listings return HTTP 404 locally and skip
 
 `jobhunt queue` shows up to 50 entries and prints the full count. Use `jobhunt queue --limit N` to change how many entries it displays.
 
-Ranking normalizes titles such as “Software Engineering Intern” and “Software Engineer Intern” and gives related role families partial credit. When a posting has a known location outside every entry in `preferences.locations`, it earns zero location points. Set `preferences.locations_strict: true` to exclude that posting. Include `Remote` to accept postings labeled remote. Results show the ATS posting date when supplied and the date Jobhunt first saw it. Postings with a source date over 180 days old are down-ranked and labeled “possibly reposted or stale: check it is open”. Run `rank` to refresh saved scores and warnings after upgrading.
+Ranking normalizes titles such as “Software Engineering Intern” and “Software Engineer Intern” and gives related role families partial credit. The queue and completed search results require a matching title or family, a matching level, no veto, and a score at or above `preferences.min_score`. Their `hidden_below_bar` counts cover postings scored for the current preferences. When a posting has a known location outside every entry in `preferences.locations`, it earns zero location points. Set `preferences.locations_strict: true` to exclude that posting. Include `Remote` to accept postings labeled remote. Results show the ATS posting date when supplied and the date Jobhunt first saw it. Postings with a source date over 180 days old are down-ranked and labeled “possibly reposted or stale: check it is open”.
+
+MCP `rank_jobs` lists saved scores. It reports `scores_stale` and the `unscored` count when saved scores are missing or were computed for earlier preferences. The next background `find_jobs` refreshes them. The CLI `rank` command can refresh scores immediately, and MCP `rank_jobs` with a job ID ranks that job on demand.
 
 ### Discovery benchmark
 

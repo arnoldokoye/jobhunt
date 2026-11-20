@@ -1,8 +1,10 @@
 """Deterministic job ranking with optional, advisory evidence review."""
 
 import re
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 
 from jobhunt.untrusted import clean_text, is_suspicious
 
@@ -31,6 +33,13 @@ _NON_REMOTE = re.compile(r"\b(?:non[- ]|not\s+(?:a\s+)?|no\s+)remote\b", re.I)
 _LOCATION_SUMMARY = re.compile(r"(?:\d+|multiple|various)\s+locations?", re.I)
 _STALE_AFTER = timedelta(days=180)
 STALE_WARNING = "possibly reposted or stale: check it is open"
+DEFAULT_MIN_SCORE = 18
+
+
+def ranking_profile_hash(profile):
+    """Identify the ranking inputs and scoring rules used by saved results."""
+    inputs = [profile.get(key) or {} for key in ("preferences", "education", "skills")]
+    return sha256(json.dumps([1, *inputs], sort_keys=True).encode()).hexdigest()
 
 
 def _contains(text, term):
@@ -115,7 +124,9 @@ def rank_job(job, profile, *, review=None):
         vetoes.append({"code": "posting_closed", "quote": closed[1]})
 
     score = 0
-    titles = preferences.get("title_keywords") or preferences.get("role_families") or []
+    titles = list(dict.fromkeys([
+        *(preferences.get("title_keywords") or []), *(preferences.get("role_families") or []),
+    ]))
     title_hits, related_families = compare_titles(title, titles)
     if title_hits:
         score += 30
@@ -180,6 +191,8 @@ def rank_job(job, profile, *, review=None):
         reasons.append("An explicit eligibility conflict or closed posting sets the score to zero.")
     result = {
         "score": 0 if vetoes else score,
+        "title_match": bool(title_hits or related_families),
+        "level_match": bool(level_hits),
         "vetoes": vetoes,
         "reasons": reasons,
         "warnings": warnings,

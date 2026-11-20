@@ -21,7 +21,7 @@ import yaml
 from jobhunt.answers import plan_answers
 from jobhunt.people import DEFAULT_WEEKLY_INVITE_CAP, load_company_aliases, read_linkedin_connections
 from jobhunt.profile import EXAMPLE_PROFILE, load_profile, validate_profile
-from jobhunt.rank import STALE_WARNING, location_fit, posting_age_info, rank_job
+from jobhunt.rank import DEFAULT_MIN_SCORE, STALE_WARNING, posting_age_info, rank_job, ranking_profile_hash
 from jobhunt.sources import (
     DEFAULT_TIME_BUDGET, DEFAULT_WORKERS, MAX_WORKERS, RUN_BUDGET_REACHED, WORKDAY_BUDGET_REACHED,
     WORKDAY_RATE_LIMITED, BoardFetchError, DiscoveryBudget, Job, board_key, load_boards,
@@ -378,55 +378,60 @@ class JobHunt:
             "workday_coverage": _workday_coverage(_workday_slugs(load_boards(boards_path)), store.workday_history()),
         }
 
-    def rank_jobs(self, job_id=None, *, listing=False):
+    def rank_jobs(self, job_id=None, *, listing=False, limit=25, offset=0):
         store = self.database()
         profile = self.profile()
+        profile_hash = ranking_profile_hash(profile)
+        if listing and job_id is None:
+            if not 1 <= limit <= 25 or offset < 0:
+                raise ValueError("Ranking page limit must be between 1 and 25 and offset nonnegative")
+            return store.rankings_page(
+                profile_hash, limit=limit, offset=offset,
+                strict_locations=(profile.get("preferences") or {}).get("locations_strict", False),
+            )
         postings = store.jobs() if job_id is None else [store.get_job(job_id)]
-        batch = listing and job_id is None
-        review = None if batch else profile.get("llm_review")
+        review = profile.get("llm_review")
         ranked = []
-        pending_scores = []
         for posting in postings:
             if review:
                 posting = self._with_workday_detail(store, posting)
             result = rank_job(Job(**posting), profile, review=review)
-            if batch:
-                pending_scores.append((posting, result))
-                if any(veto["code"] == "location_outside_list" for veto in result["vetoes"]):
-                    continue
-            else:
-                store.save_score(posting, result)
+            store.save_score(posting, result, profile_hash=profile_hash)
             item = {"id": posting["id"], **result}
             if listing:
                 item.update({key: posting[key] for key in ("title", "company", "location", "source", "url")})
             ranked.append(item)
-        if batch:
-            saved = store.save_scores(pending_scores)
-            ranked = [item for item in ranked if item["id"] in saved]
         return ranked
+
+    def refresh_scores(self):
+        """Score new, changed and outdated postings after background discovery."""
+        profile = self.profile()
+        profile_hash = ranking_profile_hash(profile)
+        after = None
+        while postings := self.store.jobs_needing_scores(profile_hash, after=after, limit=250):
+            scores = [(posting, rank_job(Job(**posting), profile)) for posting in postings]
+            if ranking_profile_hash(self.profile()) != profile_hash:
+                return
+            self.store.save_scores(scores, profile_hash=profile_hash)
+            after = postings[-1]["id"]
 
     def get_queue(self, limit=DEFAULT_QUEUE_LIMIT, *, offset=0):
         profile = self.profile()
         missing = missing_preferences(profile)
-        preferences = profile.get("preferences", {})
-        locations = preferences.get("locations") or []
-        location_allowed = None
-        if preferences.get("locations_strict") and locations:
-            def location_allowed(location):
-                return not location_fit(location, locations)[1]
-
-        jobs, total = self.database().queue_page(
-            limit, recent=bool(missing), offset=offset, location_allowed=location_allowed,
+        jobs, total, hidden = self.database().queue_page(
+            limit, offset=offset, profile_hash=ranking_profile_hash(profile),
+            min_score=profile.get("preferences", {}).get("min_score", DEFAULT_MIN_SCORE),
         )
         for job in jobs:
             job.update(posting_age_info(job["posted_at"]))
             if job["stale"]:
                 job["warnings"] = [STALE_WARNING]
         return {
-            "heading": "Recent postings (setup incomplete)" if missing else "Ranked postings",
+            "heading": "Ranked postings (setup incomplete)" if missing else "Ranked postings",
             "banner": "Set " + ", ".join(missing) + " in profile.yaml to rank by fit." if missing else None,
             "jobs": jobs,
             "total": total,
+            "hidden_below_bar": hidden,
         }
 
     def get_job(self, job_id, *, details=True):
@@ -487,9 +492,11 @@ class JobHunt:
 
     def import_linkedin_connections(self, path):
         rows, skipped = read_linkedin_connections(path)
+        profile = self.profile()
         return self.database().import_linkedin_connections(
             rows, skipped=skipped, aliases=load_company_aliases(self.home / "company_aliases.yaml"),
-            recent=bool(missing_preferences(self.profile())),
+            profile_hash=ranking_profile_hash(profile),
+            min_score=profile.get("preferences", {}).get("min_score", DEFAULT_MIN_SCORE),
         )
 
     def _weekly_invite_cap(self):

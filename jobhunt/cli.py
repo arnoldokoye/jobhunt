@@ -13,6 +13,8 @@ from jobhunt.service import DEFAULT_REFRESH_HOURS, JobHunt
 from jobhunt.sources import DEFAULT_TIME_BUDGET, DEFAULT_WORKERS
 from jobhunt.store import CONTACT_KINDS, DEFAULT_QUEUE_LIMIT, OUTREACH_KINDS, STATUSES
 
+_SETUP_LEVELS = ("intern", "co-op", "new grad", "experienced")
+
 
 def build_parser():
     parser = argparse.ArgumentParser(description="Local job application copilot. Never submits.")
@@ -22,8 +24,9 @@ def build_parser():
     init = commands.add_parser("init", help="Create the profile and local database")
     init.add_argument("--non-interactive", action="store_true")
     init.add_argument("--role-family", action="append", help="Target role family, repeatable")
-    init.add_argument("--level", choices=("intern", "new grad", "experienced"))
+    init.add_argument("--level", choices=_SETUP_LEVELS, action="append", help="Target level, repeatable")
     init.add_argument("--location", action="append", help="Acceptable location, repeatable")
+    init.add_argument("--strict-locations", action="store_true", help="Exclude known outside locations")
     init.add_argument("--remote", action="store_true", help="Include explicitly remote jobs")
     init.add_argument("--degree-in-progress")
     init.add_argument("--graduation-date", help="Expected graduation (YYYY-MM or YYYY-MM-DD)")
@@ -123,17 +126,19 @@ def _init_setup(args, profile_exists):
         return None
     interactive = not args.non_interactive and sys.stdin.isatty()
     roles = args.role_family or []
-    level = args.level
+    levels = args.level or []
     locations = args.location or []
     degree = args.degree_in_progress
     graduation = args.graduation_date
     if interactive:
         print("Press Enter to leave an answer blank.", file=sys.stderr)
         roles = roles or _prompt("Role families (comma separated)").split(",")
-        if not level:
-            level = _prompt("Level (intern, new grad, experienced)")
-            while level and level not in {"intern", "new grad", "experienced"}:
-                level = _prompt("Enter intern, new grad, or experienced")
+        if not levels:
+            while True:
+                answer = _prompt("Levels (intern, co-op, new grad, experienced; comma separated)")
+                levels = [item.strip().casefold() for item in answer.split(",") if item.strip()]
+                if all(level in _SETUP_LEVELS for level in levels):
+                    break
         locations = locations or _prompt("Locations (comma separated, include Remote if applicable)").split(",")
         degree = degree or _prompt("Degree in progress")
         graduation = graduation or _prompt("Expected graduation (YYYY-MM or YYYY-MM-DD)")
@@ -141,8 +146,9 @@ def _init_setup(args, profile_exists):
         locations = [*locations, "Remote"]
     preferences = {
         "title_keywords": [role.strip() for role in roles if role.strip()],
-        "levels": [level] if level else [],
+        "levels": list(dict.fromkeys(levels)),
         "locations": [location.strip() for location in locations if location.strip()],
+        "locations_strict": args.strict_locations,
     }
     education = {key: value for key, value in {
         "degree_in_progress": degree, "end": graduation,

@@ -39,7 +39,9 @@ def test_complete_empty_refresh_hides_missing_job_and_preserves_last_seen(store)
     first = refresh({"jobs": [POSTING]})
     [job] = first.jobs
     store.save_refreshes([first])
-    store.save_score(store.get_job(job.id), {"score": 30, "reasons": ["Title match"], "vetoes": []})
+    store.save_score(store.get_job(job.id), {
+        "score": 30, "reasons": ["Title match"], "vetoes": [], "title_match": True, "level_match": True,
+    })
     assert [item["id"] for item in store.queue()] == [job.id]
 
     store.save_refreshes([refresh({"jobs": []}, day=2)])
@@ -111,7 +113,9 @@ def test_partial_sighting_keeps_previously_observed_fields(store):
                                "location": {"name": "Springfield"}, "updated_at": "2026-01-01"}]})
     [job] = first.jobs
     store.save_refreshes([first])
-    store.save_score(store.get_job(job.id), {"score": 30, "reasons": ["Title match"], "vetoes": []})
+    store.save_score(store.get_job(job.id), {
+        "score": 30, "reasons": ["Title match"], "vetoes": [], "title_match": True, "level_match": True,
+    })
     partial = refresh({"jobs": [{"absolute_url": POSTING["absolute_url"]}]}, day=2)
     assert partial.status == "partial"
     store.save_refreshes([partial])
@@ -309,6 +313,7 @@ def test_workday_rotation_picks_unsearched_then_oldest_attempt_with_favorites(tm
 
 def test_workday_rate_limited_run_keeps_success_and_queue(workday_app, monkeypatch):
     app, requests, route = workday_app
+    app.profile_path.write_text("preferences: {title_keywords: [robotics], levels: [intern]}\n")
     tick = 0
 
     def advance(delay):
@@ -318,6 +323,7 @@ def test_workday_rate_limited_run_keeps_success_and_queue(workday_app, monkeypat
     monkeypatch.setattr("jobhunt.sources.monotonic", lambda: tick)
     monkeypatch.setattr("jobhunt.sources.sleep", advance)
     [job] = app.find_jobs("intern")["jobs"]
+    app.refresh_scores()
     before = app.store.workday_history()["acme/wd1/Careers"][0]
     route["status"] = 429
     failed = app.find_jobs("intern")

@@ -13,6 +13,7 @@ from jobhunt.people import (
     CONTACT_FIELDS, CONTACT_SOURCES, DEFAULT_WEEKLY_INVITE_CAP, company_key, contact_priority,
     normalize_company, normalize_text, profile_key,
 )
+from jobhunt.rank import DEFAULT_MIN_SCORE
 from jobhunt.sources import UNKNOWN_TITLE, Job, canonical_url
 
 STATUSES = ("oa", "phone_screen", "interview", "offer", "rejected", "ghosted")
@@ -30,7 +31,12 @@ DEFAULT_QUEUE_LIMIT = 50
 _QUEUE_ELIGIBLE = """NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id)
     AND (NOT EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id)
         OR EXISTS (SELECT 1 FROM board_jobs b WHERE b.job_id=j.id AND b.active=1))"""
-_RANKED_QUEUE = "AND json_array_length(s.details, '$.vetoes') = 0"
+_RANKED_QUEUE = "s.match_eligible = 1 AND s.score >= ?"
+_SCORE_COLUMNS = {
+    "profile_hash": "TEXT",
+    "match_eligible": "INTEGER NOT NULL DEFAULT 0",
+    "location_veto": "INTEGER NOT NULL DEFAULT 0",
+}
 _CONTACT_COLUMNS = {
     field: "TEXT NOT NULL DEFAULT 'manual'" if field == "source" else "TEXT"
     for field in CONTACT_FIELDS
@@ -63,11 +69,8 @@ CREATE TABLE IF NOT EXISTS search_sightings (
     run_id TEXT NOT NULL,
     job_id TEXT NOT NULL REFERENCES jobs(id),
     is_new INTEGER NOT NULL,
-    score REAL,
-    result TEXT,
     PRIMARY KEY (run_id, job_id)
 );
-CREATE INDEX IF NOT EXISTS search_sightings_rank ON search_sightings(run_id, score DESC, job_id);
 {_BOARD_REFRESHES_SCHEMA}
 CREATE TABLE IF NOT EXISTS deferred_board_attempts (
     ats TEXT NOT NULL,
@@ -105,7 +108,10 @@ CREATE INDEX IF NOT EXISTS board_jobs_active ON board_jobs(job_id, active);
 CREATE TABLE IF NOT EXISTS scores (
     job_id TEXT PRIMARY KEY REFERENCES jobs(id),
     score REAL NOT NULL,
-    details TEXT NOT NULL
+    details TEXT NOT NULL,
+    profile_hash TEXT,
+    match_eligible INTEGER NOT NULL DEFAULT 0,
+    location_veto INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS applications (
     id INTEGER PRIMARY KEY,
@@ -319,7 +325,9 @@ class Store:
         with self.connect(budget=budget) as conn:
             conn.executescript(SCHEMA)
             job_columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
-            if _board_refresh_needs_upgrade(conn) or list(_missing_outreach_columns(conn)) or "first_seen" not in job_columns:
+            score_columns = {row["name"] for row in conn.execute("PRAGMA table_info(scores)")}
+            if (_board_refresh_needs_upgrade(conn) or list(_missing_outreach_columns(conn))
+                    or "first_seen" not in job_columns or _SCORE_COLUMNS.keys() - score_columns):
                 conn.execute("BEGIN IMMEDIATE")
                 if _board_refresh_needs_upgrade(conn):
                     conn.execute("ALTER TABLE board_refreshes RENAME TO board_refreshes_old")
@@ -333,6 +341,11 @@ class Store:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
                 if "first_seen" not in {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}:
                     conn.execute("ALTER TABLE jobs ADD COLUMN first_seen TEXT")
+                score_columns = {row["name"] for row in conn.execute("PRAGMA table_info(scores)")}
+                for name, definition in _SCORE_COLUMNS.items():
+                    if name not in score_columns:
+                        conn.execute(f"ALTER TABLE scores ADD COLUMN {name} {definition}")
+            conn.execute("CREATE INDEX IF NOT EXISTS scores_rank ON scores(profile_hash, score DESC, job_id)")
 
     def save_jobs(self, jobs):
         with self.connect() as conn:
@@ -452,31 +465,11 @@ class Store:
         with self.connect() as conn:
             return conn.execute("SELECT COUNT(*) FROM search_sightings WHERE run_id=?", (run_id,)).fetchone()[0]
 
-    def search_jobs(self, run_id):
+    def search_rankings_page(self, run_id, *, profile_hash, min_score, limit, offset):
+        sightings = """JOIN search_sightings r ON r.job_id=j.id
+            WHERE r.run_id=? AND r.is_new=1 AND s.profile_hash=?"""
         with self.connect() as conn:
-            rows = conn.execute(
-                "SELECT j.*,s.is_new FROM search_sightings s JOIN jobs j ON j.id=s.job_id WHERE s.run_id=?",
-                (run_id,),
-            )
-            jobs = []
-            for row in rows:
-                posting = dict(row)
-                jobs.append((posting, bool(posting.pop("is_new"))))
-            return jobs
-
-    def save_search_rankings(self, run_id, results):
-        with self.connect() as conn:
-            conn.executemany("UPDATE search_sightings SET score=?,result=? WHERE run_id=? AND job_id=?", (
-                (result["ranking"]["score"], json.dumps(result), run_id, result["id"]) for result in results
-            ))
-
-    def search_rankings_page(self, run_id, *, limit, offset):
-        with self.connect() as conn:
-            where = "FROM search_sightings WHERE run_id=? AND score IS NOT NULL"
-            total = conn.execute(f"SELECT COUNT(*) {where}", (run_id,)).fetchone()[0]
-            rows = conn.execute(f"SELECT result {where} ORDER BY score DESC, job_id LIMIT ? OFFSET ?",
-                                (run_id, limit, offset))
-            return [json.loads(row["result"]) for row in rows], total
+            return self._ranked_queue_page(conn, sightings, (run_id, profile_hash), min_score, limit, offset)
 
     def recent_workday_scans(self, since):
         """Load successful scoped listings, retaining empty results as cache hits."""
@@ -553,11 +546,11 @@ class Store:
         with self.connect() as conn:
             return dict(_find_job(conn, job_id))
 
-    def save_score(self, job, result):
-        if not self.save_scores([(job, result)]):
+    def save_score(self, job, result, *, profile_hash=None):
+        if not self.save_scores([(job, result)], profile_hash=profile_hash):
             raise ValueError("Posting changed during ranking. Run rank again.")
 
-    def save_scores(self, scores):
+    def save_scores(self, scores, *, profile_hash):
         saved = set()
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -566,9 +559,13 @@ class Store:
                 if current is None or dict(current) != job:
                     continue
                 conn.execute(
-                    """INSERT INTO scores (job_id,score,details) VALUES (?,?,?)
-                    ON CONFLICT(job_id) DO UPDATE SET score=excluded.score,details=excluded.details""",
-                    (job["id"], result["score"], json.dumps(result)),
+                    """INSERT INTO scores (job_id,score,details,profile_hash,match_eligible,location_veto)
+                    VALUES (?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET
+                        score=excluded.score, details=excluded.details, profile_hash=excluded.profile_hash,
+                        match_eligible=excluded.match_eligible, location_veto=excluded.location_veto""",
+                    (job["id"], result["score"], json.dumps(result), profile_hash,
+                     bool(result.get("title_match") and result.get("level_match") and not result["vetoes"]),
+                     any(veto["code"] == "location_outside_list" for veto in result["vetoes"])),
                 )
                 saved.add(job["id"])
         return saved
@@ -576,42 +573,80 @@ class Store:
     def queue(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False):
         return self.queue_page(limit, recent=recent)[0]
 
-    def queue_page(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False, offset=0, location_allowed=None):
+    def jobs_needing_scores(self, profile_hash, *, after, limit):
+        start = "j.id > ? AND" if after is not None else ""
+        params = (after, profile_hash, limit) if after is not None else (profile_hash, limit)
+        with self.connect() as conn:
+            return [dict(row) for row in conn.execute(
+                f"""SELECT j.* FROM jobs j LEFT JOIN scores s ON j.id=s.job_id
+                WHERE {start} (s.profile_hash IS NOT ?
+                    OR (julianday(j.posted_at) < julianday('now','-180 days')
+                        AND json_extract(s.details, '$.stale') = 0))
+                ORDER BY j.id LIMIT ?""",
+                params,
+            )]
+
+    def rankings_page(self, profile_hash, *, limit, offset, strict_locations):
+        visible = " AND s.location_veto=0" if strict_locations else ""
+        with self.connect() as conn:
+            conn.execute("BEGIN")
+            count = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+            scored, excluded = conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(location_veto), 0) FROM scores WHERE profile_hash=?",
+                (profile_hash,),
+            ).fetchone()
+            rows = conn.execute(
+                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,s.details
+                FROM scores s JOIN jobs j ON j.id=s.job_id WHERE s.profile_hash=?{visible}
+                ORDER BY s.score DESC,s.job_id LIMIT ? OFFSET ?""",
+                (profile_hash, limit, offset),
+            )
+            jobs = []
+            for row in rows:
+                item = dict(row)
+                item.update(json.loads(item.pop("details")))
+                jobs.append(item)
+            return {"jobs": jobs, "total": scored - (excluded if strict_locations else 0),
+                    "scores_stale": count > scored, "unscored": count - scored}
+
+    def queue_page(self, limit=DEFAULT_QUEUE_LIMIT, *, recent=False, offset=0, profile_hash=None,
+                   min_score=DEFAULT_MIN_SCORE):
         if limit < 1 or offset < 0:
             raise ValueError("Queue limit must be positive and offset nonnegative")
-        ranking_filter = "" if recent else _RANKED_QUEUE
-        order = "" if recent else "s.score DESC,"
-        filters = f"{_QUEUE_ELIGIBLE} {ranking_filter}"
         with self.connect() as conn:
-            if location_allowed is not None:
-                conn.create_function("location_allowed", 1, location_allowed, deterministic=True)
-                filters += " AND location_allowed(j.location)"
+            if not recent:
+                return self._ranked_queue_page(
+                    conn, f"WHERE s.profile_hash IS ? AND {_QUEUE_ELIGIBLE}", (profile_hash,),
+                    min_score, limit, offset, score_tiebreak=",julianday(j.posted_at) DESC,julianday(j.first_seen) DESC",
+                )
             conn.execute("BEGIN")
+            total = conn.execute(f"SELECT COUNT(*) FROM jobs j WHERE {_QUEUE_ELIGIBLE}").fetchone()[0]
             rows = conn.execute(
-                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,j.first_seen,s.details,
-                    COUNT(*) OVER () AS total
-                FROM jobs j LEFT JOIN scores s ON j.id=s.job_id
-                WHERE {filters}
-                ORDER BY {order}julianday(j.posted_at) DESC,julianday(j.first_seen) DESC,j.id LIMIT ? OFFSET ?""",
+                f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,j.first_seen
+                FROM jobs j WHERE {_QUEUE_ELIGIBLE}
+                ORDER BY julianday(j.posted_at) DESC,julianday(j.first_seen) DESC,j.id LIMIT ? OFFSET ?""",
                 (limit, offset),
-            ).fetchall()
-            if rows:
-                total = rows[0]["total"]
-            elif offset:
-                total = conn.execute(
-                    f"SELECT COUNT(*) FROM jobs j LEFT JOIN scores s ON j.id=s.job_id WHERE {filters}"
-                ).fetchone()[0]
-            else:
-                total = 0
-        output = []
+            )
+            return [dict(row) for row in rows], total, 0
+
+    def _ranked_queue_page(self, conn, filters, params, min_score, limit, offset, *, score_tiebreak=""):
+        conn.execute("BEGIN")
+        source = f"FROM scores s JOIN jobs j ON j.id=s.job_id {filters}"
+        assessed, total = conn.execute(
+            f"SELECT COUNT(*), COALESCE(SUM({_RANKED_QUEUE}), 0) {source}", (min_score, *params),
+        ).fetchone()
+        rows = conn.execute(
+            f"""SELECT j.id,j.source,j.company,j.title,j.location,j.url,j.posted_at,j.first_seen,s.details
+            {source} AND {_RANKED_QUEUE}
+            ORDER BY s.score DESC{score_tiebreak},s.job_id LIMIT ? OFFSET ?""",
+            (*params, min_score, limit, offset),
+        )
+        jobs = []
         for row in rows:
             item = dict(row)
-            del item["total"]
-            details = item.pop("details")
-            if not recent and details is not None:
-                item["ranking"] = json.loads(details)
-            output.append(item)
-        return output, total
+            item["ranking"] = json.loads(item.pop("details"))
+            jobs.append(item)
+        return jobs, total, assessed - total
 
     def log_applied(self, job_id, confirmed, at=None):
         if confirmed is not True:
@@ -724,7 +759,8 @@ class Store:
         contacts.sort(key=lambda item: item[0])
         return [{**contact, "rank": rank} for rank, (_, contact) in enumerate(contacts, start=1)]
 
-    def import_linkedin_connections(self, rows, *, skipped=0, aliases=None, recent=False):
+    def import_linkedin_connections(self, rows, *, skipped=0, aliases=None, profile_hash=None,
+                                    min_score=DEFAULT_MIN_SCORE):
         aliases = aliases or {}
         imported = matches = 0
         with self.connect() as conn:
@@ -735,11 +771,11 @@ class Store:
             by_email = {}
             for contact in previous:
                 _index_connection(contact, by_url, by_name, by_email)
-            ranking_filter = "" if recent else _RANKED_QUEUE
             queue_keys = {
                 company_key(row["company"], aliases) for row in conn.execute(
-                    f"""SELECT DISTINCT j.company FROM jobs j LEFT JOIN scores s ON s.job_id=j.id
-                    WHERE {_QUEUE_ELIGIBLE} {ranking_filter}"""
+                    f"""SELECT DISTINCT j.company FROM scores s JOIN jobs j ON s.job_id=j.id
+                    WHERE s.profile_hash IS ? AND {_QUEUE_ELIGIBLE} AND {_RANKED_QUEUE}""",
+                    (profile_hash, min_score),
                 )
             } - {""}
             for row in rows:

@@ -96,6 +96,7 @@ PROFILE_SCHEMA = _object(
     preferences=_object(
         title_keywords=TEXT_LIST, role_families=TEXT_LIST, levels=TEXT_LIST, locations=TEXT_LIST,
         locations_strict=BOOLEAN, favorite_companies=TEXT_LIST,
+        min_score={"type": "integer", "minimum": 0, "maximum": 100},
         weekly_invite_cap={"type": "integer", "minimum": 0},
     ),
     skills=TEXT_LIST,

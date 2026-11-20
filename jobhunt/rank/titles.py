@@ -43,8 +43,13 @@ def compare_titles(title, keywords):
     ]
     if exact:
         return exact, []
+    target_families = {
+        name for name, pattern in _ROLE_FAMILIES.items() if any(pattern.search(term) for _, term in terms)
+    }
+    if "data" in target_families:
+        target_families.add("ML/AI")
     relatives = [
         name for name, pattern in _ROLE_FAMILIES.items()
-        if pattern.search(title) and any(pattern.search(term) for _, term in terms)
+        if name in target_families and pattern.search(title)
     ]
     return exact, relatives

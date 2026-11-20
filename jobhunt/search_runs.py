@@ -14,9 +14,9 @@ from threading import Lock, Thread
 from time import monotonic, sleep
 from uuid import uuid4
 
-from jobhunt.rank import rank_job
+from jobhunt.rank import DEFAULT_MIN_SCORE, ranking_profile_hash
 from jobhunt.service import DEFAULT_REFRESH_HOURS
-from jobhunt.sources import DEFAULT_WORKERS, DiscoveryBudget, Job
+from jobhunt.sources import DEFAULT_WORKERS, DiscoveryBudget
 
 
 DEFAULT_BACKGROUND_BUDGET = 900.0
@@ -183,7 +183,7 @@ def search_status(app, run_id=None, *, limit=DEFAULT_STATUS_LIMIT, offset=0):
         raise ValueError("Search status offset must be nonnegative")
     lock = _read(app.home / "search.lock")
     run_id = run_id or lock.get("latest_id")
-    page = {"jobs": [], "total": 0, "next": None}
+    page = {"jobs": [], "total": 0, "hidden_below_bar": 0, "next": None}
     if run_id is None:
         return {"run_id": None, "state": "not_started", "finished": True, "last_error": None,
                 "boards_done": 0, "boards_deferred": 0, "jobs_found": 0, "per_ats": {}, **page}
@@ -198,8 +198,13 @@ def search_status(app, run_id=None, *, limit=DEFAULT_STATUS_LIMIT, offset=0):
             state = _failed(state, "Discovery worker exited before finishing.")
             state["jobs_found"] = app.store.search_sightings_count(run_id)
     if state["state"] == "completed":
-        jobs, total = app.store.search_rankings_page(run_id, limit=limit, offset=offset)
-        page = {"jobs": jobs, "total": total, "next": offset + len(jobs) if offset + len(jobs) < total else None}
+        profile = app.profile()
+        jobs, total, hidden = app.database().search_rankings_page(
+            run_id, limit=limit, offset=offset, profile_hash=ranking_profile_hash(profile),
+            min_score=profile.get("preferences", {}).get("min_score", DEFAULT_MIN_SCORE),
+        )
+        page = {"jobs": jobs, "total": total, "hidden_below_bar": hidden,
+                "next": offset + len(jobs) if offset + len(jobs) < total else None}
     return {key: value for key, value in state.items() if key != "options"} | page
 
 
@@ -256,17 +261,7 @@ def run_worker(app, run_id):
     try:
         results = app.find_jobs(**state["options"], run_id=run_id, report=report)
         report(state="ranking")
-        profile = app.profile()
-        new_jobs = []
-        scores = []
-        for posting, is_new in app.store.search_jobs(run_id):
-            ranking = rank_job(Job(**posting), profile)
-            scores.append((posting, ranking))
-            if is_new and not ranking["vetoes"]:
-                new_jobs.append({**{key: value for key, value in posting.items() if key != "description"},
-                                 "ranking": ranking})
-        app.store.save_scores(scores)
-        app.store.save_search_rankings(run_id, new_jobs)
+        app.refresh_scores()
         with state_lock:
             state.update(
                 state="completed", finished=True, finished_at=_utc_now(),
