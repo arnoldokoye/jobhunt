@@ -1,8 +1,8 @@
 # Build notes
 
-jobhunt is the public rebuild of Internship Hunter, a private tool I've used for my own search since March 2026, with 77 applications sent through it. I took my personal data out and kept the rules that worked.
+jobhunt is the public rebuild of Internship Hunter, a private tool I use for my own internship search, with 77 applications sent through it. I took my personal data out and kept the rules that worked.
 
-I built jobhunt from November 18 to 20, 2026. I wrote the specs and directed AI coding agents: OpenAI Codex wrote most of the code, and Claude Code planned each milestone and reviewed it on a fresh clone before I accepted it. The repo has about 8,500 lines of Python and 5,700 lines of tests.
+I built jobhunt in three days. I wrote the specs and directed AI coding agents: OpenAI Codex wrote most of the code, and Claude Code planned each milestone and reviewed it on a fresh clone before I accepted it. The repo has about 8,500 lines of Python and 5,700 lines of tests.
 
 ## Decisions
 
@@ -13,7 +13,7 @@ I built jobhunt from November 18 to 20, 2026. I wrote the specs and directed AI 
 
 ## What went wrong
 
-Some things went wrong along the way. A background-search test once failed to load its fake server and read 39 real job boards instead, pulling 5,433 postings in about 23 seconds. Tests now confirm the fake server is in place and block outside network access. My first real session in Claude Desktop also found problems that 326 passing tests hadn't: tool calls timed out, and the location filter only lowered scores. When I used jobhunt to apply to Patreon on November 20, it exposed a missing resume upload, which I fixed the next day.
+Some things went wrong along the way. A background-search test once failed to load its fake server and read 39 real job boards instead, pulling 5,433 postings in about 23 seconds. Tests now confirm the fake server is in place and block outside network access. My first real session in Claude Desktop also found problems that 326 passing tests hadn't: tool calls timed out, and the location filter only lowered scores. My first real application through jobhunt exposed a missing resume upload, which I fixed the next day.
 
 ## What I learned
 

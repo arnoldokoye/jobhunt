@@ -228,7 +228,7 @@ Before publishing, run `scripts/privacy_gate.sh /path/to/private-deny-list.txt` 
 
 ## How it was built
 
-jobhunt is the public rebuild of Internship Hunter, a private tool I've used for my own search since March 2026, with 77 applications sent through it. I built jobhunt from November 18 to 20, 2026. I wrote the specs and directed AI coding agents: OpenAI Codex wrote most of the code, and Claude Code planned each milestone and reviewed it on a fresh clone before I accepted it.
+jobhunt is the public rebuild of Internship Hunter, a private tool I use for my own internship search, with 77 applications sent through it. I built jobhunt in three days. I wrote the specs and directed AI coding agents: OpenAI Codex wrote most of the code, and Claude Code planned each milestone and reviewed it on a fresh clone before I accepted it.
 
 - **A person clicks Submit.** An independent review showed the rule only lived in an agent's instructions, so the filler now enforces it in code. Against hostile test pages, none of 299 in-page submit and network write attempts reached the server.
 - **Every answer traces to your own facts.** On 22 test forms, the planner filled 417 of 422 checked fields correctly and never submitted.
