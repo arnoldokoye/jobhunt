@@ -1,8 +1,16 @@
 # jobhunt
 
-**jobhunt never submits an application. You review and submit it yourself.**
+jobhunt finds new internship and job postings across public company career boards, checks your eligibility before you spend time reading them, and ranks what's left against your profile. For the jobs you choose, it tailors your resume and fills the application for your review. Nothing is submitted without a person clicking Submit.
 
-jobhunt finds public ATS postings, ranks them against your local profile, and plans form answers you can trace to your own facts. The guarded filler uses those answers on a verified ATS form and opens Chromium for your review.
+It runs locally as a command-line tool and as an MCP server for Claude or Codex. The bundled catalog covers 3,421 company boards on Greenhouse, Lever, Ashby and Workday.
+
+## Why I built it
+
+Most of my wasted time in my internship search went to jobs I was never going to get. I'd read a description, see that I lined up with the role, and then find a graduation window or a GPA cutoff that took me out of consideration. Checking that by hand for every posting was tedious, and I was doing the same reading over and over.
+
+Finding the postings was its own problem. In CS, jobs show up in a lot of places, and I was checking four or five of them every day with multiple browsers open, jumping between job portals, boards and GitHub repos just to see what was new. A lot of getting interviews comes down to applying early, so that scramble mattered.
+
+jobhunt does that reading for me. It pulls new postings from each source into one queue, checks the posting's eligibility rules against my profile and quotes the line it used, and warns me when a posting looks like an old repost.
 
 ## Quickstart
 
@@ -220,4 +228,12 @@ Before publishing, run `scripts/privacy_gate.sh /path/to/private-deny-list.txt` 
 
 ## How it was built
 
-[Author to add the build story.]
+jobhunt is the public rebuild of Internship Hunter, a private tool I've used for my own search since March 2026, with 77 applications sent through it. I built jobhunt from November 18 to 20, 2026. I wrote the specs and directed AI coding agents: OpenAI Codex wrote most of the code, and Claude Code planned each milestone and reviewed it on a fresh clone before I accepted it.
+
+- **A person clicks Submit.** An independent review showed the rule only lived in an agent's instructions, so the filler now enforces it in code. Against hostile test pages, none of 299 in-page submit and network write attempts reached the server.
+- **Every answer traces to your own facts.** On 22 test forms, the planner filled 417 of 422 checked fields correctly and never submitted.
+- **A GPA minimum is a flag.** If I fit a job apart from GPA, I still want to see it, so the job stays listed with the requirement marked for review.
+
+The biggest thing I learned was how to evaluate an agent instead of trusting it. I set up benchmarks and tests first, then checked the agents' output against them. Tests can pass while the thing they protect is broken: one confirmation test still passed with its check deleted, so I added mutation checks that remove each guard and confirm the test fails.
+
+The full story, including the Workday rate limits and what broke in real use, is in [docs/BUILD_NOTES.md](docs/BUILD_NOTES.md).

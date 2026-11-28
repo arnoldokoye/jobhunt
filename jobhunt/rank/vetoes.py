@@ -209,8 +209,10 @@ def eligibility(title, description, education):
     floors = list(gpa_floor(clauses))
     if floors:
         floor, quote = max(floors, key=lambda requirement: requirement[0])
+        # A GPA minimum is flagged for review and never hides a job.
         if type(gpa) in {int, float} and 0 <= gpa < floor:
-            vetoes.append({"code": "gpa_minimum", "quote": quote})
+            notes.append("Your GPA is below the posting's stated minimum. The job stays listed so you can decide.")
+            review.append({"code": "gpa_minimum", "quote": quote})
         elif gpa is None:
             notes.append("The posting has a minimum GPA. Check your GPA before applying.")
             review.append({"code": "gpa_minimum", "quote": quote})

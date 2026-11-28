@@ -57,10 +57,6 @@ def test_rubric_orders_explicit_fit_over_preference_mismatches(job, profile):
 @pytest.mark.parametrize(
     ("description", "code"),
     [
-        ("Minimum cumulative GPA of 3.5/4.0.", "gpa_minimum"),
-        ("Requirements:\n3.5 GPA", "gpa_minimum"),
-        ("Must maintain a GPA of 3.5.", "gpa_minimum"),
-        ("3.5+ GPA on a 4.0 scale.", "gpa_minimum"),
         ("Ph.D. Students only.", "degree_level"),
         ("Must be currently enrolled in a PhD program.", "degree_level"),
         ("Only open to doctoral students.", "degree_level"),
@@ -77,6 +73,23 @@ def test_required_knockouts_quote_posting(job, profile, description, code):
     assert result["score"] == 0
     assert result["vetoes"][0]["code"] == code
     assert result["vetoes"][0]["quote"] in description
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Minimum cumulative GPA of 3.5/4.0.",
+        "Requirements:\n3.5 GPA",
+        "Must maintain a GPA of 3.5.",
+        "3.5+ GPA on a 4.0 scale.",
+    ],
+)
+def test_gpa_below_minimum_is_flagged_not_hidden(job, profile, description):
+    result = rank_job(replace(job, description=description), profile)
+    assert result["vetoes"] == []
+    assert result["score"] > 0
+    flagged = [entry for entry in result["eligibility_review"] if entry["code"] == "gpa_minimum"]
+    assert len(flagged) == 1 and flagged[0]["quote"] in description
 
 
 @pytest.mark.parametrize("title", ["PhD Robotics Intern", "PhD Research Co-op", "Master's-only Robotics Co-op"])
