@@ -4,6 +4,8 @@ jobhunt finds new internship and job postings across public company career board
 
 It runs locally as a command-line tool and as an MCP server for Claude or Codex. The bundled catalog covers 3,421 company boards on Greenhouse, Lever, Ashby and Workday.
 
+Results: the Playwright filler got 417 of 422 fields right across 22 test forms with 0 submits, the submit guards blocked all 299 attempts on hostile test pages, and 464 offline tests cover the code. I used the private version for 77 applications, 41% of them sent within 48 hours of posting. To try it with invented data, use [`examples/demo_profile.yaml`](examples/demo_profile.yaml) and the [Quickstart](#quickstart).
+
 ## Why I built it
 
 Most of my wasted time in my internship search went to jobs I was never going to get. I'd read a description, see that I lined up with the role, and then find a graduation window or a GPA cutoff that took me out of consideration. Checking that by hand for every posting was tedious, and I was doing the same reading over and over.
